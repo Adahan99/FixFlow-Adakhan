@@ -46,7 +46,7 @@ class OrganizationMembership(Base, UUIDAuditMixin):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     role: Mapped[RoleEnum] = mapped_column(
-        Enum(RoleEnum, name="role_enum"), nullable=False
+        Enum(RoleEnum, native_enum=False, length=50), nullable=False
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 

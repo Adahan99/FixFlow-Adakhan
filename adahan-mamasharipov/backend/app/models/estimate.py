@@ -38,7 +38,7 @@ class Estimate(Base, UUIDAuditMixin):
     grand_total_tyiyn: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
 
     status: Mapped[EstimateStatusEnum] = mapped_column(
-        Enum(EstimateStatusEnum, name="estimate_status_enum"), default=EstimateStatusEnum.DRAFT, nullable=False, index=True
+        Enum(EstimateStatusEnum, native_enum=False, length=50), default=EstimateStatusEnum.DRAFT, nullable=False, index=True
     )
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 

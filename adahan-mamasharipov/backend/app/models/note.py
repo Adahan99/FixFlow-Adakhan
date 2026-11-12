@@ -31,7 +31,7 @@ class WorkNote(Base, UUIDAuditMixin):
     )
 
     visibility: Mapped[NoteVisibilityEnum] = mapped_column(
-        Enum(NoteVisibilityEnum, name="note_visibility_enum"), default=NoteVisibilityEnum.PUBLIC, nullable=False
+        Enum(NoteVisibilityEnum, native_enum=False, length=50), default=NoteVisibilityEnum.PUBLIC, nullable=False
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
 

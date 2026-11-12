@@ -445,7 +445,7 @@ export default function DispatcherPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Visit End Time (>= 30 min)</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Visit End Time (&ge; 30 min)</label>
                   <input
                     type="datetime-local"
                     required
@@ -479,3 +479,4 @@ export default function DispatcherPage() {
     </div>
   );
 }
+

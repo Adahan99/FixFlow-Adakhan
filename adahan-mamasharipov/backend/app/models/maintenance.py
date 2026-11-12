@@ -30,11 +30,11 @@ class MaintenancePlan(Base, UUIDAuditMixin):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     priority: Mapped[RequestPriorityEnum] = mapped_column(
-        Enum(RequestPriorityEnum, name="maintenance_priority_enum"), default=RequestPriorityEnum.NORMAL, nullable=False
+        Enum(RequestPriorityEnum, native_enum=False, length=50), default=RequestPriorityEnum.NORMAL, nullable=False
     )
     first_date: Mapped[date] = mapped_column(Date, nullable=False)
     recurrence: Mapped[RecurrenceEnum] = mapped_column(
-        Enum(RecurrenceEnum, name="recurrence_enum"), default=RecurrenceEnum.MONTHLY, nullable=False
+        Enum(RecurrenceEnum, native_enum=False, length=50), default=RecurrenceEnum.MONTHLY, nullable=False
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 

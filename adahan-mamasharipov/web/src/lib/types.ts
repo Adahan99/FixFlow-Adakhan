@@ -37,6 +37,8 @@ export interface ServiceRequest {
   sla_status: SLAStatus;
   sla_budget_hours: number;
   sla_deadline?: string | null;
+  triage_notes?: string | null;
+  duplicate_of_id?: string | null;
   created_at: string;
   updated_at: string;
 }

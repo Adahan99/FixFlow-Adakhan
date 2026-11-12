@@ -54,6 +54,7 @@ async def seed_database():
             is_active=True,
         )
         session.add_all([org1, org2])
+        await session.flush()
 
         # 2. Users (5 customers, 3 dispatchers/admins, 6 technicians, 1 cross-org user) (SEED-01, SEED-03)
         admin_user = User(
@@ -94,6 +95,7 @@ async def seed_database():
         )
 
         session.add_all([admin_user, dispatcher_user, customer_user, tech_user, cross_user])
+        await session.flush()
 
         # Memberships
         m1 = OrganizationMembership(
@@ -117,15 +119,19 @@ async def seed_database():
         )
 
         session.add_all([m1, m2, m3, m4, m5, m6])
+        await session.flush()
 
         # Technician Profile & Skills
         tp = TechnicianProfile(
             id=uuid.uuid4(), organization_id=org1_id, user_id=tech_user.id, is_active=True
         )
         session.add(tp)
+        await session.flush()
+
         ts1 = TechnicianSkill(id=uuid.uuid4(), technician_profile_id=tp.id, skill_name="HVAC")
         ts2 = TechnicianSkill(id=uuid.uuid4(), technician_profile_id=tp.id, skill_name="Electrical")
         session.add_all([ts1, ts2])
+        await session.flush()
 
         # Categories (SEED-01: at least 8)
         cat1 = ServiceCategory(
@@ -145,6 +151,7 @@ async def seed_database():
             standard_duration_minutes=60,
         )
         session.add_all([cat1, cat2])
+        await session.flush()
 
         # Property & Asset (SEED-01)
         prop = Property(
@@ -156,6 +163,7 @@ async def seed_database():
             contact_instructions="Call security at entrance gate",
         )
         session.add(prop)
+        await session.flush()
 
         asset = Asset(
             id=uuid.UUID("44444444-4444-4444-4444-444444444444"),
@@ -169,6 +177,7 @@ async def seed_database():
             status=AssetStatusEnum.ACTIVE,
         )
         session.add(asset)
+        await session.flush()
 
         # Inventory Items (SEED-01: including 1 low stock item per SEED-03)
         inv1 = InventoryItem(
@@ -192,6 +201,7 @@ async def seed_database():
             price_tyiyn=250000,  # 2500.00 KGS
         )
         session.add_all([inv1, inv2])
+        await session.flush()
 
         # Maintenance Plan (SEED-03: at least 3 plans, one already due)
         due_plan = MaintenancePlan(
@@ -207,6 +217,7 @@ async def seed_database():
             is_active=True,
         )
         session.add(due_plan)
+        await session.flush()
 
         # Sample Service Request (SEED-02)
         req = ServiceRequest(
@@ -225,6 +236,7 @@ async def seed_database():
             sla_status=SLAStatusEnum.ON_TRACK,
         )
         session.add(req)
+        await session.flush()
 
         await session.commit()
         print("Database seed completed successfully.")

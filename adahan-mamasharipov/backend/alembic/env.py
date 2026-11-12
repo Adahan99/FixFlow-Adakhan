@@ -17,8 +17,8 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
-sync_url = os.getenv("DATABASE_URL_SYNC", settings.DATABASE_URL_SYNC)
-config.set_main_option("sqlalchemy.url", sync_url)
+database_url = os.getenv("DATABASE_URL", settings.DATABASE_URL)
+config.set_main_option("sqlalchemy.url", database_url)
 
 
 def run_migrations_offline() -> None:

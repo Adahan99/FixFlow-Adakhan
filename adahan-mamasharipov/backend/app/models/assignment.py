@@ -36,7 +36,7 @@ class Assignment(Base, UUIDAuditMixin):
     end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
 
     status: Mapped[AssignmentStatusEnum] = mapped_column(
-        Enum(AssignmentStatusEnum, name="assignment_status_enum"), default=AssignmentStatusEnum.SCHEDULED, nullable=False, index=True
+        Enum(AssignmentStatusEnum, native_enum=False, length=50), default=AssignmentStatusEnum.SCHEDULED, nullable=False, index=True
     )
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 

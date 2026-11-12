@@ -49,7 +49,7 @@ class Asset(Base, UUIDAuditMixin):
     serial_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
     installed_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[AssetStatusEnum] = mapped_column(
-        Enum(AssetStatusEnum, name="asset_status_enum"), default=AssetStatusEnum.ACTIVE, nullable=False
+        Enum(AssetStatusEnum, native_enum=False, length=50), default=AssetStatusEnum.ACTIVE, nullable=False
     )
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
 

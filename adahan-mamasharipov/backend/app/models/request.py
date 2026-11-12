@@ -59,10 +59,10 @@ class ServiceRequest(Base, UUIDAuditMixin):
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     priority: Mapped[RequestPriorityEnum] = mapped_column(
-        Enum(RequestPriorityEnum, name="request_priority_enum"), default=RequestPriorityEnum.NORMAL, nullable=False
+        Enum(RequestPriorityEnum, native_enum=False, length=50), default=RequestPriorityEnum.NORMAL, nullable=False
     )
     status: Mapped[RequestStatusEnum] = mapped_column(
-        Enum(RequestStatusEnum, name="request_status_enum"), default=RequestStatusEnum.SUBMITTED, nullable=False, index=True
+        Enum(RequestStatusEnum, native_enum=False, length=50), default=RequestStatusEnum.SUBMITTED, nullable=False, index=True
     )
 
     desired_visit_window_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -82,7 +82,7 @@ class ServiceRequest(Base, UUIDAuditMixin):
     sla_budget_hours: Mapped[int] = mapped_column(Integer, default=24, nullable=False)
     sla_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     sla_status: Mapped[SLAStatusEnum] = mapped_column(
-        Enum(SLAStatusEnum, name="sla_status_enum"), default=SLAStatusEnum.ON_TRACK, nullable=False
+        Enum(SLAStatusEnum, native_enum=False, length=50), default=SLAStatusEnum.ON_TRACK, nullable=False
     )
     sla_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sla_total_paused_seconds: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
