@@ -92,3 +92,4 @@ class SyncQueue {
     await prefs.setString(_queueKey, jsonEncode(queue.map((e) => e.toJson()).toList()));
   }
 }
+

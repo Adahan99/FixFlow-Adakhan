@@ -17,6 +17,9 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    # 0. PostgreSQL extensions for exclusion constraints (SCHED-04, postgres-concurrency)
+    op.execute("CREATE EXTENSION IF NOT EXISTS btree_gist;")
+
     # 1. users
     op.create_table(
         'users',
@@ -216,6 +219,22 @@ def upgrade() -> None:
         sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
     )
 
+    # Exclusion constraint on assignments to prevent technician overlaps on [start_at, end_at) (SCHED-03, SCHED-04)
+    op.execute(
+        """
+        ALTER TABLE assignments ADD CONSTRAINT assignment_no_overlap
+          EXCLUDE USING gist (
+            technician_id WITH =,
+            tstzrange(start_at, end_at, '[)') WITH &&
+          ) WHERE (status IN ('SCHEDULED','ACCEPTED','IN_PROGRESS','BLOCKED'));
+        """
+    )
+    op.create_check_constraint(
+        'chk_assignment_duration_min_30m',
+        'assignments',
+        "end_at > start_at AND end_at - start_at >= interval '30 minutes'"
+    )
+
     # 14. estimates
     op.create_table(
         'estimates',
@@ -273,7 +292,8 @@ def upgrade() -> None:
     op.create_table(
         'material_usages',
         sa.Column('id', postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column('client_command_id', postgresql.UUID(as_uuid=True), nullable=False, unique=True, index=True),
+        sa.Column('client_command_id', postgresql.UUID(as_uuid=True), nullable=False, index=True),
+        sa.Column('payload_hash', sa.String(64), nullable=True),
         sa.Column('organization_id', postgresql.UUID(as_uuid=True), sa.ForeignKey('organizations.id', ondelete='CASCADE'), nullable=False, index=True),
         sa.Column('service_request_id', postgresql.UUID(as_uuid=True), sa.ForeignKey('service_requests.id', ondelete='CASCADE'), nullable=False, index=True),
         sa.Column('inventory_item_id', postgresql.UUID(as_uuid=True), sa.ForeignKey('inventory_items.id', ondelete='RESTRICT'), nullable=False, index=True),
@@ -284,6 +304,7 @@ def upgrade() -> None:
         sa.Column('used_at', sa.DateTime(timezone=True), nullable=False),
         sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
         sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+        sa.UniqueConstraint('organization_id', 'client_command_id', name='uq_org_material_usage_command_id'),
         sa.CheckConstraint('quantity > 0', name='chk_material_usage_positive_qty'),
     )
 
@@ -291,7 +312,8 @@ def upgrade() -> None:
     op.create_table(
         'work_notes',
         sa.Column('id', postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column('client_command_id', postgresql.UUID(as_uuid=True), nullable=True, unique=True, index=True),
+        sa.Column('client_command_id', postgresql.UUID(as_uuid=True), nullable=True, index=True),
+        sa.Column('payload_hash', sa.String(64), nullable=True),
         sa.Column('organization_id', postgresql.UUID(as_uuid=True), sa.ForeignKey('organizations.id', ondelete='CASCADE'), nullable=False, index=True),
         sa.Column('service_request_id', postgresql.UUID(as_uuid=True), sa.ForeignKey('service_requests.id', ondelete='CASCADE'), nullable=False, index=True),
         sa.Column('author_id', postgresql.UUID(as_uuid=True), sa.ForeignKey('users.id', ondelete='RESTRICT'), nullable=False, index=True),
@@ -299,6 +321,7 @@ def upgrade() -> None:
         sa.Column('content', sa.Text(), nullable=False),
         sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
         sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+        sa.UniqueConstraint('organization_id', 'client_command_id', name='uq_org_work_note_command_id'),
     )
 
     # 19. evidence_files
@@ -388,3 +411,4 @@ def downgrade() -> None:
     op.drop_table('organization_memberships')
     op.drop_table('organizations')
     op.drop_table('users')
+

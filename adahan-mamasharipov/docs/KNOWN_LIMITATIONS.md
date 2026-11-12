@@ -16,3 +16,4 @@ In accordance with SEC-09 and DOC-04, the following items document known limitat
 - **Description**: Initial rate-limiting uses sliding-window IP limits in application memory.
 - **Status & Risk**: In an environment behind a reverse proxy without `X-Forwarded-For` verification, client IP tracking requires proper proxy header trust configuration.
 - **Mitigation**: Proxy headers are validated and CORS is restricted to explicit development origins.
+

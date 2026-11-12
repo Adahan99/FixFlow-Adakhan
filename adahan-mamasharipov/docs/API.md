@@ -87,3 +87,4 @@ Content-Type: application/json
 }
 ```
 Re-sending this identical command ID returns the existing deduction record without subtracting from inventory a second time.
+

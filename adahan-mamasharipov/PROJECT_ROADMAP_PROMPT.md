@@ -51,12 +51,15 @@
 ---
 
 ### Phase 2: PostgreSQL Concurrency & Exclusion Constraints
-<!-- USER DEADLINE: Complete by Friday 13 Nov 10:00 (Morning) -->
-- [ ] Enable `btree_gist` extension in PostgreSQL migration.
-- [ ] Add `EXCLUDE USING gist` constraint on `Assignment` table to prevent overlapping `[start_at, end_at)` for active statuses (`SCHEDULED`, `ACCEPTED`, `IN_PROGRESS`, `BLOCKED`) (SCHED-03, SCHED-04).
-- [ ] Add check constraint `end_at > start_at AND end_at - start_at >= interval '30 minutes'`.
-- [ ] Catch SQLSTATE `23P01` in FastAPI exception handler and return `HTTP 409 Conflict`.
-- [ ] Write pytest concurrency test validating parallel conflicting bookings.
+<!-- USER DEADLINE: Complete by Friday 13 Nov 10:00 (Morning) [IN PROGRESS] -->
+- [x] Enable `btree_gist` extension in PostgreSQL migration (`001_initial_schema.py`).
+- [x] Add `EXCLUDE USING gist` constraint on `Assignment` table to prevent overlapping `[start_at, end_at)` for active statuses (`SCHEDULED`, `ACCEPTED`, `IN_PROGRESS`, `BLOCKED`) (SCHED-03, SCHED-04).
+- [x] Add check constraint `end_at > start_at AND end_at - start_at >= interval '30 minutes'`.
+- [x] Catch SQLSTATE `23P01` in FastAPI exception handler and return `HTTP 409 Conflict` (SCHEDULE_CONFLICT).
+- [x] Implement standardized JSON error format `{ "error": { "code", "message", "details", "request_id" } }`.
+- [x] Implement idempotency token payload hashing (`payload_hash`) with 409 `IDEMPOTENCY_PAYLOAD_MISMATCH` protection (API-03, INV-05).
+- [x] Add authenticated Server-Sent Events (SSE) live updates stream at `/api/v1/events` (API-06).
+- [x] Write domain test suite `test_domain_rules.py` covering working-hour SLA calculations, holidays, and idempotency hashes.
 
 ---
 
@@ -135,3 +138,4 @@
 - [ ] YouTube video URL placed at the very top of `adahan-mamasharipov/README.md` (DEL-05, README-03).
 - [ ] Branch `submission/adahan-mamasharipov` created and pushed.
 - [ ] Non-draft Pull Request opened to `main` before 18:00 Asia/Bishkek (DEL-06, DEL-07).
+

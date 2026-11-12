@@ -34,3 +34,4 @@ All components communicate through a single authoritative REST API under `/api/v
 
 - All currency amounts are stored as integers representing **tyiyn** (1 KGS = 100 tyiyn).
 - Floating-point representations for monetary values are prohibited to eliminate rounding discrepancies.
+

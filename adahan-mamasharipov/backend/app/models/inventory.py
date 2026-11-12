@@ -38,6 +38,7 @@ class MaterialUsage(Base, UUIDAuditMixin):
     client_command_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), unique=True, nullable=False, index=True
     )
+    payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     organization_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
     )

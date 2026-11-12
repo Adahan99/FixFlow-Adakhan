@@ -37,3 +37,4 @@ fi
 echo "Access control test PASSED (received expected HTTP 403 Forbidden)."
 
 echo ">>> [Smoke] Smoke test suite PASSED!"
+

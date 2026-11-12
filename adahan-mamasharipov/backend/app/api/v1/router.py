@@ -6,6 +6,7 @@ from app.api.v1.audit import router as audit_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.categories import router as categories_router
 from app.api.v1.estimates import router as estimates_router
+from app.api.v1.events import router as events_router
 from app.api.v1.files import router as files_router
 from app.api.v1.health import router as health_router
 from app.api.v1.inventory import router as inventory_router
@@ -35,4 +36,5 @@ api_v1_router.include_router(files_router)
 api_v1_router.include_router(notifications_router)
 api_v1_router.include_router(reports_router)
 api_v1_router.include_router(audit_router)
+api_v1_router.include_router(events_router)
 

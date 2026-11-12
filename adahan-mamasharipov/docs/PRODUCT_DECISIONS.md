@@ -29,3 +29,4 @@
    - *Choice*: Dynamic SLA deadline calculation upon ticket creation and priority changes, backed by an on-demand audit and escalation scanner (`/reports/dashboard` and CLI check).
    - *Alternative*: Continuous 1-second polling background daemon.
    - *Rationale*: Eliminates unnecessary CPU consumption while guaranteeing deterministic, reproducible SLA deadline timestamps according to exact organization working hours and holiday lists.
+
