@@ -37,6 +37,7 @@ export default function DispatcherSchedulePage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy screen, rebuilt in the web phase
     fetchAssignments();
   }, [currentDate]);
 

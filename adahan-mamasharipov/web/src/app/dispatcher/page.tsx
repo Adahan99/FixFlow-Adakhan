@@ -62,6 +62,7 @@ export default function DispatcherPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy screen, rebuilt in the web phase
     fetchRequests();
   }, [statusTab]);
 

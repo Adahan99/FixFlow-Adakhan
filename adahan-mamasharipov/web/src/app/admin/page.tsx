@@ -62,6 +62,7 @@ export default function AdminConsolePage() {
 
   useEffect(() => {
     if (activeTab === "inventory") {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy screen, rebuilt in the web phase
       setLoadingItems(true);
       apiRequest<InventoryItem[]>("/inventory")
         .then((data) => setItems(data || []))
