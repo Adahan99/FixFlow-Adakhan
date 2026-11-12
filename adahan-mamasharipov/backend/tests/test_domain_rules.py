@@ -62,3 +62,4 @@ def test_idempotency_payload_hash_consistency():
 
     assert h1 == h2  # Same payload -> same hash
     assert h1 != h3  # Different qty -> mismatch hash (triggers 409)
+

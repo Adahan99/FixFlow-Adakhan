@@ -64,29 +64,29 @@
 ---
 
 ### Phase 3: Vertical Slice 1 — Request Intake & Dispatcher Triage
-<!-- USER DEADLINE: Complete by Friday 13 Nov 16:00 (Afternoon) -->
-- [ ] Customer Web Form: Create request with validation (title 5–120 chars, desc 20–3000 chars, category, property, priority, image upload up to 3 files) (REQ-01, REQ-02).
-- [ ] Dispatcher Triage Screen: View pending requests, change priority/category with reason, mark duplicate linking to parent ticket, add triage notes (REQ-03).
-- [ ] Lifecycle State Machine enforcement: `SUBMITTED -> TRIAGED` with audit event logging (LIFE-01, LIFE-08).
-- [ ] Multi-tenancy check: Customer cannot view other customers' requests; users cannot access other orgs (ROLE-03, SEC-01).
+<!-- USER DEADLINE: Complete by Friday 13 Nov 16:00 (Afternoon) [COMPLETED] -->
+- [x] Customer Web Form: Create request with validation (title 5–120 chars, desc 20–3000 chars, category, property, priority, image upload up to 3 files) (REQ-01, REQ-02).
+- [x] Dispatcher Triage Screen: View pending requests, change priority/category with reason, mark duplicate linking to parent ticket, add triage notes (REQ-03).
+- [x] Lifecycle State Machine enforcement: `SUBMITTED -> TRIAGED` with audit event logging (LIFE-01, LIFE-08).
+- [x] Multi-tenancy check: Customer cannot view other customers' requests; users cannot access other orgs (ROLE-03, SEC-01).
 
 ---
 
 ### Phase 4: Scheduling Timeline & Technician Assignment
-<!-- USER DEADLINE: Complete by Friday 13 Nov 22:00 (Night) -->
-- [ ] Candidate Recommendation: Filter technicians possessing all required category skills, check active status, and evaluate weekly availability intervals (SCHED-01, SCHED-05).
-- [ ] Dispatcher Calendar/Timeline UI: Day and week view displaying technician workload blocks and status colors (SCHED-07).
-- [ ] Atomic Assignment Creation: Atomically set request status to `SCHEDULED`, create assignment record, and fire assignment notification (SCHED-05, COMM-03).
+<!-- USER DEADLINE: Complete by Friday 13 Nov 22:00 (Night) [IN PROGRESS] -->
+- [x] Candidate Recommendation: Filter technicians possessing all required category skills, check active status, and evaluate weekly availability intervals (SCHED-01, SCHED-05).
+- [x] Dispatcher Calendar/Timeline UI: Day and week view displaying technician workload blocks and status colors (SCHED-07).
+- [x] Atomic Assignment Creation: Atomically set request status to `SCHEDULED`, create assignment record, and fire assignment notification (SCHED-05, COMM-03).
 - [ ] Technician Rejection Flow: Assigned technician can reject prior to start; system frees slot and reverts status to `TRIAGED` (LIFE-03).
 
 ---
 
 ### Phase 5: Warehouse & Material Deductions
-<!-- USER DEADLINE: Complete by Saturday 14 Nov 06:00 (Early Morning) -->
-- [ ] Admin Inventory Management UI: Item code, name, unit, quantity, restock threshold, price in tyiyn (INV-01).
-- [ ] Low-stock view / alerts (`quantity <= reorder_threshold`) (INV-06).
-- [ ] Material Usage Deduction: Atomic decrement of stock with row-level lock (`SELECT ... FOR UPDATE`), snapshot price in tyiyn, reject if insufficient balance (`409 Conflict`) (INV-03, INV-04).
-- [ ] Idempotent Command Replay: Re-sending identical `client_command_id` returns existing deduction without double-decrementing (INV-05).
+<!-- USER DEADLINE: Complete by Saturday 14 Nov 06:00 (Early Morning) [IN PROGRESS] -->
+- [x] Admin Inventory Management UI: Item code, name, unit, quantity, restock threshold, price in tyiyn (INV-01).
+- [x] Low-stock view / alerts (`quantity <= reorder_threshold`) (INV-06).
+- [x] Material Usage Deduction: Atomic decrement of stock with row-level lock (`SELECT ... FOR UPDATE`), snapshot price in tyiyn, reject if insufficient balance (`409 Conflict`) (INV-03, INV-04).
+- [x] Idempotent Command Replay: Re-sending identical `client_command_id` returns existing deduction without double-decrementing (INV-05).
 
 ---
 

@@ -24,9 +24,12 @@ export default function CustomerDashboardPage() {
           <h1 className="text-2xl font-bold text-slate-900">Customer Portal</h1>
           <p className="text-sm text-slate-500">Track and manage your maintenance requests</p>
         </div>
-        <button className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium text-sm flex items-center gap-2">
+        <Link
+          href="/customer/new"
+          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium text-sm flex items-center gap-2 shadow-sm transition"
+        >
           <Plus className="w-4 h-4" /> New Service Request
-        </button>
+        </Link>
       </div>
 
       {loading ? (
