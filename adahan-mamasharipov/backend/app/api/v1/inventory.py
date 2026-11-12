@@ -1,12 +1,13 @@
 import uuid
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_membership, require_roles
 from app.core.database import get_db
-from app.models.inventory import InventoryItem, MaterialUsage
+from app.models.inventory import InventoryItem
 from app.models.organization import OrganizationMembership, RoleEnum
 from app.schemas.inventory import (
     InventoryItemCreate,
@@ -69,13 +70,19 @@ async def restock_inventory(
     membership: Annotated[OrganizationMembership, Depends(require_roles(RoleEnum.ADMIN))],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    stmt = select(InventoryItem).where(
-        InventoryItem.id == item_id,
-        InventoryItem.organization_id == membership.organization_id,
-    ).with_for_update()
+    stmt = (
+        select(InventoryItem)
+        .where(
+            InventoryItem.id == item_id,
+            InventoryItem.organization_id == membership.organization_id,
+        )
+        .with_for_update()
+    )
     item = (await db.execute(stmt)).scalar_one_or_none()
     if not item:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Inventory item not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Inventory item not found"
+        )
 
     item.quantity += data.quantity
     await db.commit()
@@ -100,4 +107,3 @@ async def use_material(
         quantity=data.quantity,
     )
     return MaterialUsageResponse.model_validate(usage)
-

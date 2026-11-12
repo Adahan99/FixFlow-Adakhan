@@ -1,6 +1,7 @@
 import asyncio
 import json
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
@@ -42,4 +43,3 @@ async def stream_organization_events(
             "X-Accel-Buffering": "no",
         },
     )
-

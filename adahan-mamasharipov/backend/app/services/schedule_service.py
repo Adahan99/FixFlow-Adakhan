@@ -1,15 +1,14 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_, or_
 
 from app.core.exceptions import BusinessLogicError, ConflictError
 from app.models.assignment import Assignment, AssignmentStatusEnum
 from app.models.category import ServiceCategory
-from app.models.request import ServiceRequest, RequestStatusEnum
-from app.models.technician import TechnicianProfile, TechnicianSkill, TechnicianAvailability
-from app.models.user import User
-
+from app.models.request import RequestStatusEnum, ServiceRequest
+from app.models.technician import TechnicianProfile, TechnicianSkill
 
 ACTIVE_ASSIGNMENT_STATUSES = [
     AssignmentStatusEnum.SCHEDULED,
@@ -28,7 +27,7 @@ async def create_assignment_with_conflict_check(
     end_at: datetime,
 ) -> Assignment:
     """Creates assignment with atomic interval intersection check (SCHED-03, SCHED-04)."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if start_at < now:
         raise BusinessLogicError("Assignment visit window cannot start in the past")
     if end_at <= start_at:
@@ -38,13 +37,17 @@ async def create_assignment_with_conflict_check(
 
     # Check active overlapping assignments: [start_at, end_at) overlaps if existing_start < new_end AND existing_end > new_start
     # Lock for update to ensure atomic concurrency guarantee in PostgreSQL
-    stmt_conflict = select(Assignment).where(
-        Assignment.organization_id == organization_id,
-        Assignment.technician_id == technician_id,
-        Assignment.status.in_(ACTIVE_ASSIGNMENT_STATUSES),
-        Assignment.start_at < end_at,
-        Assignment.end_at > start_at,
-    ).with_for_update()
+    stmt_conflict = (
+        select(Assignment)
+        .where(
+            Assignment.organization_id == organization_id,
+            Assignment.technician_id == technician_id,
+            Assignment.status.in_(ACTIVE_ASSIGNMENT_STATUSES),
+            Assignment.start_at < end_at,
+            Assignment.end_at > start_at,
+        )
+        .with_for_update()
+    )
 
     res = await session.execute(stmt_conflict)
     conflict = res.scalar_one_or_none()
@@ -57,7 +60,7 @@ async def create_assignment_with_conflict_check(
     stmt_tech = select(TechnicianProfile).where(
         TechnicianProfile.organization_id == organization_id,
         TechnicianProfile.user_id == technician_id,
-        TechnicianProfile.is_active == True,
+        TechnicianProfile.is_active,
     )
     res_tech = await session.execute(stmt_tech)
     tech_profile = res_tech.scalar_one_or_none()
@@ -97,4 +100,3 @@ async def create_assignment_with_conflict_check(
     await session.commit()
     await session.refresh(assignment)
     return assignment
-

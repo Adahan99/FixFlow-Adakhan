@@ -1,5 +1,6 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +10,7 @@ from app.core.database import get_db
 from app.models.estimate import Estimate, EstimateStatusEnum
 from app.models.inventory import MaterialUsage
 from app.models.organization import OrganizationMembership, RoleEnum
-from app.models.request import RequestStatusEnum, SLAStatusEnum, ServiceRequest
+from app.models.request import RequestStatusEnum, ServiceRequest, SLAStatusEnum
 from app.schemas.report import (
     CategoryCount,
     DailyTrendPoint,
@@ -23,23 +24,32 @@ router = APIRouter(prefix="/reports", tags=["Reports"])
 
 @router.get("/dashboard", response_model=DashboardMetricsResponse)
 async def get_dashboard_metrics(
-    membership: Annotated[OrganizationMembership, Depends(require_roles(RoleEnum.ADMIN, RoleEnum.DISPATCHER))],
+    membership: Annotated[
+        OrganizationMembership, Depends(require_roles(RoleEnum.ADMIN, RoleEnum.DISPATCHER))
+    ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     org_id = membership.organization_id
 
     # 1. Total & Status Counts
-    stmt_status = select(
-        ServiceRequest.status,
-        func.count(ServiceRequest.id)
-    ).where(ServiceRequest.organization_id == org_id).group_by(ServiceRequest.status)
+    stmt_status = (
+        select(ServiceRequest.status, func.count(ServiceRequest.id))
+        .where(ServiceRequest.organization_id == org_id)
+        .group_by(ServiceRequest.status)
+    )
     status_rows = (await db.execute(stmt_status)).all()
     status_breakdown = [StatusCount(status=r[0].value, count=r[1]) for r in status_rows]
 
     total_requests = sum(s.count for s in status_breakdown)
     open_requests = sum(
-        s.count for s in status_breakdown
-        if s.status not in (RequestStatusEnum.COMPLETED.value, RequestStatusEnum.CLOSED.value, RequestStatusEnum.CANCELED.value)
+        s.count
+        for s in status_breakdown
+        if s.status
+        not in (
+            RequestStatusEnum.COMPLETED.value,
+            RequestStatusEnum.CLOSED.value,
+            RequestStatusEnum.CANCELED.value,
+        )
     )
 
     # Overdue count
@@ -68,7 +78,7 @@ async def get_dashboard_metrics(
     total_materials_used_cost_tyiyn = int((await db.execute(stmt_mat)).scalar() or 0)
 
     # 4. 14-day trends (REPORT-02)
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     daily_trends = []
     for i in range(13, -1, -1):
         day = today - timedelta(days=i)
@@ -97,4 +107,3 @@ async def get_dashboard_metrics(
             )
         ],
     )
-

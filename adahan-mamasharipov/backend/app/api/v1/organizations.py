@@ -1,15 +1,19 @@
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_membership, require_roles
 from app.core.audit import record_audit_event
 from app.core.database import get_db
 from app.models.organization import Organization, OrganizationMembership, RoleEnum
-from app.models.user import User
-from app.schemas.organization import MembershipCreate, MembershipResponse, MembershipUpdate, OrganizationResponse, OrganizationUpdate
+from app.schemas.organization import (
+    MembershipCreate,
+    MembershipResponse,
+    OrganizationResponse,
+    OrganizationUpdate,
+)
 
 router = APIRouter(prefix="/organizations", tags=["Organizations"])
 
@@ -59,7 +63,9 @@ async def update_organization_settings(
 
 @router.get("/members", response_model=list[MembershipResponse])
 async def list_organization_members(
-    membership: Annotated[OrganizationMembership, Depends(require_roles(RoleEnum.ADMIN, RoleEnum.DISPATCHER))],
+    membership: Annotated[
+        OrganizationMembership, Depends(require_roles(RoleEnum.ADMIN, RoleEnum.DISPATCHER))
+    ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     stmt = select(OrganizationMembership).where(
@@ -94,4 +100,3 @@ async def add_organization_member(
     await db.commit()
     await db.refresh(new_mem)
     return MembershipResponse.model_validate(new_mem)
-

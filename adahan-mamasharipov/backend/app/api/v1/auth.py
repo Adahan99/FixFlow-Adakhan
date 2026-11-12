@@ -1,5 +1,5 @@
-import uuid
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +9,7 @@ from app.api.deps import get_current_user
 from app.core.audit import record_audit_event
 from app.core.database import get_db
 from app.core.security import create_access_token, verify_password
-from app.models.organization import Organization, OrganizationMembership
+from app.models.organization import OrganizationMembership
 from app.models.user import User
 from app.schemas.auth import (
     CurrentUserWithMemberships,
@@ -30,9 +30,7 @@ async def login(
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     stmt = (
-        select(User)
-        .where(User.email == credentials.email)
-        .options(selectinload(User.memberships))
+        select(User).where(User.email == credentials.email).options(selectinload(User.memberships))
     )
     result = await db.execute(stmt)
     user = result.scalar_one_or_none()
@@ -137,7 +135,7 @@ async def switch_organization(
     stmt = select(OrganizationMembership).where(
         OrganizationMembership.user_id == current_user.id,
         OrganizationMembership.organization_id == data.organization_id,
-        OrganizationMembership.is_active == True,
+        OrganizationMembership.is_active,
     )
     res = await db.execute(stmt)
     membership = res.scalar_one_or_none()
@@ -158,4 +156,3 @@ async def switch_organization(
         active_organization_id=membership.organization_id,
         role=membership.role.value,
     )
-

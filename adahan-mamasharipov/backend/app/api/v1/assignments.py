@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,7 +11,11 @@ from app.core.database import get_db
 from app.models.assignment import Assignment, AssignmentStatusEnum
 from app.models.organization import OrganizationMembership, RoleEnum
 from app.models.request import RequestStatusEnum, ServiceRequest
-from app.schemas.assignment import AssignmentCreate, AssignmentReject, AssignmentResponse, CandidateTechnician
+from app.schemas.assignment import (
+    AssignmentCreate,
+    AssignmentReject,
+    AssignmentResponse,
+)
 from app.services.schedule_service import create_assignment_with_conflict_check
 
 router = APIRouter(prefix="/assignments", tags=["Assignments"])
@@ -19,7 +24,9 @@ router = APIRouter(prefix="/assignments", tags=["Assignments"])
 @router.post("", response_model=AssignmentResponse)
 async def create_assignment(
     data: AssignmentCreate,
-    membership: Annotated[OrganizationMembership, Depends(require_roles(RoleEnum.DISPATCHER, RoleEnum.ADMIN))],
+    membership: Annotated[
+        OrganizationMembership, Depends(require_roles(RoleEnum.DISPATCHER, RoleEnum.ADMIN))
+    ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     assignment = await create_assignment_with_conflict_check(
@@ -74,7 +81,10 @@ async def reject_assignment(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
 
     if assignment.status not in (AssignmentStatusEnum.SCHEDULED, AssignmentStatusEnum.ACCEPTED):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Can only reject task before work started")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Can only reject task before work started",
+        )
 
     assignment.status = AssignmentStatusEnum.REJECTED
     assignment.rejection_reason = data.reason
@@ -88,4 +98,3 @@ async def reject_assignment(
     await db.commit()
     await db.refresh(assignment)
     return AssignmentResponse.model_validate(assignment)
-

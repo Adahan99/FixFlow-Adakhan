@@ -1,6 +1,7 @@
 import uuid
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, status
+
+from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,7 +9,6 @@ from app.api.deps import get_current_membership
 from app.core.database import get_db
 from app.models.note import NoteVisibilityEnum, WorkNote
 from app.models.organization import OrganizationMembership, RoleEnum
-from app.models.request import ServiceRequest
 from app.schemas.note import WorkNoteCreate, WorkNoteResponse
 
 router = APIRouter(prefix="/notes", tags=["Work Notes"])
@@ -63,4 +63,3 @@ async def create_note(
     await db.commit()
     await db.refresh(note)
     return WorkNoteResponse.model_validate(note)
-

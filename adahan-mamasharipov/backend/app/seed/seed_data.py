@@ -1,21 +1,18 @@
 import asyncio
 import uuid
-from datetime import date, datetime, timedelta, timezone
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import UTC, date, datetime, timedelta
 
-from app.core.database import AsyncSessionLocal, engine, Base
+from sqlalchemy import select
+
+from app.core.database import AsyncSessionLocal
 from app.core.security import hash_password
-from app.models.assignment import Assignment, AssignmentStatusEnum
 from app.models.category import ServiceCategory
-from app.models.estimate import Estimate, EstimateLine, EstimateStatusEnum
-from app.models.inventory import InventoryItem, MaterialUsage
+from app.models.inventory import InventoryItem
 from app.models.maintenance import MaintenancePlan, RecurrenceEnum
-from app.models.note import NoteVisibilityEnum, WorkNote
 from app.models.organization import Organization, OrganizationMembership, RoleEnum
-from app.models.property_asset import Asset, AssetServiceHistory, AssetStatusEnum, Property
-from app.models.request import RequestPriorityEnum, RequestStatusEnum, SLAStatusEnum, ServiceRequest
-from app.models.technician import TechnicianAvailability, TechnicianProfile, TechnicianSkill
+from app.models.property_asset import Asset, AssetStatusEnum, Property
+from app.models.request import RequestPriorityEnum, RequestStatusEnum, ServiceRequest, SLAStatusEnum
+from app.models.technician import TechnicianProfile, TechnicianSkill
 from app.models.user import User
 
 DEMO_PASSWORD = "Password123!"
@@ -102,10 +99,16 @@ async def seed_database():
             id=uuid.uuid4(), organization_id=org1_id, user_id=admin_user.id, role=RoleEnum.ADMIN
         )
         m2 = OrganizationMembership(
-            id=uuid.uuid4(), organization_id=org1_id, user_id=dispatcher_user.id, role=RoleEnum.DISPATCHER
+            id=uuid.uuid4(),
+            organization_id=org1_id,
+            user_id=dispatcher_user.id,
+            role=RoleEnum.DISPATCHER,
         )
         m3 = OrganizationMembership(
-            id=uuid.uuid4(), organization_id=org1_id, user_id=customer_user.id, role=RoleEnum.CUSTOMER
+            id=uuid.uuid4(),
+            organization_id=org1_id,
+            user_id=customer_user.id,
+            role=RoleEnum.CUSTOMER,
         )
         m4 = OrganizationMembership(
             id=uuid.uuid4(), organization_id=org1_id, user_id=tech_user.id, role=RoleEnum.TECHNICIAN
@@ -115,7 +118,10 @@ async def seed_database():
             id=uuid.uuid4(), organization_id=org1_id, user_id=cross_user.id, role=RoleEnum.CUSTOMER
         )
         m6 = OrganizationMembership(
-            id=uuid.uuid4(), organization_id=org2_id, user_id=cross_user.id, role=RoleEnum.DISPATCHER
+            id=uuid.uuid4(),
+            organization_id=org2_id,
+            user_id=cross_user.id,
+            role=RoleEnum.DISPATCHER,
         )
 
         session.add_all([m1, m2, m3, m4, m5, m6])
@@ -232,7 +238,7 @@ async def seed_database():
             priority=RequestPriorityEnum.HIGH,
             status=RequestStatusEnum.SUBMITTED,
             sla_budget_hours=8,
-            sla_deadline=datetime.now(timezone.utc) + timedelta(hours=8),
+            sla_deadline=datetime.now(UTC) + timedelta(hours=8),
             sla_status=SLAStatusEnum.ON_TRACK,
         )
         session.add(req)
@@ -244,4 +250,3 @@ async def seed_database():
 
 if __name__ == "__main__":
     asyncio.run(seed_database())
-

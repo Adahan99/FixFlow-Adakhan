@@ -1,6 +1,8 @@
 import uuid
 from datetime import date, datetime
-from pydantic import BaseModel
+
+from pydantic import BaseModel, ConfigDict
+
 from app.models.property_asset import AssetStatusEnum
 
 
@@ -20,8 +22,7 @@ class PropertyResponse(BaseModel):
     contact_instructions: str
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AssetCreate(BaseModel):
@@ -57,6 +58,4 @@ class AssetResponse(BaseModel):
     notes: str
     created_at: datetime
 
-    class Config:
-        from_attributes = True
-
+    model_config = ConfigDict(from_attributes=True)

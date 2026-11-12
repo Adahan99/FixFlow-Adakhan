@@ -1,6 +1,8 @@
 import uuid
 from datetime import datetime
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, ConfigDict, Field
+
 from app.models.estimate import EstimateStatusEnum
 
 
@@ -19,8 +21,7 @@ class EstimateLineResponse(BaseModel):
     unit_price_tyiyn: int
     total_price_tyiyn: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class EstimateCreate(BaseModel):
@@ -53,6 +54,4 @@ class EstimateResponse(BaseModel):
     lines: list[EstimateLineResponse]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
-
+    model_config = ConfigDict(from_attributes=True)

@@ -1,8 +1,14 @@
+from typing import TYPE_CHECKING
+
 from sqlalchemy import Boolean, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.models.base import UUIDAuditMixin
+
+if TYPE_CHECKING:
+    from app.models.organization import OrganizationMembership
+    from app.models.technician import TechnicianProfile
 
 
 class User(Base, UUIDAuditMixin):
@@ -19,4 +25,3 @@ class User(Base, UUIDAuditMixin):
     technician_profiles: Mapped[list["TechnicianProfile"]] = relationship(
         "TechnicianProfile", back_populates="user", cascade="all, delete-orphan"
     )
-

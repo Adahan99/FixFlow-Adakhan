@@ -1,6 +1,7 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,7 +30,7 @@ async def list_notifications(
         .order_by(desc(Notification.created_at))
     )
     if unread_only:
-        stmt = stmt.where(Notification.is_read == False)
+        stmt = stmt.where(Notification.is_read.is_(False))
     res = await db.execute(stmt)
     return [NotificationResponse.model_validate(n) for n in res.scalars().all()]
 
@@ -50,8 +51,7 @@ async def mark_notification_read(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found")
 
     notif.is_read = True
-    notif.read_at = datetime.now(timezone.utc)
+    notif.read_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(notif)
     return NotificationResponse.model_validate(notif)
-

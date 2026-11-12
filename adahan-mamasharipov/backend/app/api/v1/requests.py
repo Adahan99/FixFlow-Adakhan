@@ -1,6 +1,7 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,10 +9,9 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_membership, require_roles
 from app.core.database import get_db
-from app.models.category import ServiceCategory
 from app.models.organization import Organization, OrganizationMembership, RoleEnum
 from app.models.property_asset import Property
-from app.models.request import RequestPriorityEnum, RequestStatusEnum, SLAStatusEnum, ServiceRequest
+from app.models.request import RequestPriorityEnum, RequestStatusEnum, ServiceRequest, SLAStatusEnum
 from app.schemas.request import (
     ServiceRequestCreate,
     ServiceRequestResponse,
@@ -36,7 +36,9 @@ async def list_service_requests(
     category_id: uuid.UUID | None = None,
     sla_status_filter: SLAStatusEnum | None = None,
 ):
-    stmt = select(ServiceRequest).where(ServiceRequest.organization_id == membership.organization_id)
+    stmt = select(ServiceRequest).where(
+        ServiceRequest.organization_id == membership.organization_id
+    )
 
     # Multi-tenancy & role isolation (ROLE-03, REQ-06)
     if membership.role == RoleEnum.CUSTOMER:
@@ -101,7 +103,7 @@ async def create_service_request(
     org_stmt = select(Organization).where(Organization.id == membership.organization_id)
     org = (await db.execute(org_stmt)).scalar_one()
 
-    now_utc = datetime.now(timezone.utc)
+    now_utc = datetime.now(UTC)
     budget = BUDGET_HOURS[data.priority]
     sla_deadline = calculate_working_deadline(
         start_utc=now_utc,
@@ -158,7 +160,9 @@ async def get_service_request_details(
     res = await db.execute(stmt)
     req = res.scalar_one_or_none()
     if not req:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service request not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Service request not found"
+        )
     return ServiceRequestResponse.model_validate(req)
 
 
@@ -166,7 +170,9 @@ async def get_service_request_details(
 async def triage_service_request(
     request_id: uuid.UUID,
     data: ServiceRequestTriage,
-    membership: Annotated[OrganizationMembership, Depends(require_roles(RoleEnum.DISPATCHER, RoleEnum.ADMIN))],
+    membership: Annotated[
+        OrganizationMembership, Depends(require_roles(RoleEnum.DISPATCHER, RoleEnum.ADMIN))
+    ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     stmt = select(ServiceRequest).where(
@@ -175,7 +181,9 @@ async def triage_service_request(
     )
     req = (await db.execute(stmt)).scalar_one_or_none()
     if not req:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service request not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Service request not found"
+        )
 
     if data.category_id:
         req.category_id = data.category_id
@@ -216,7 +224,9 @@ async def change_service_request_status(
 
     req = (await db.execute(stmt)).scalar_one_or_none()
     if not req:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service request not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Service request not found"
+        )
 
     updated_req = await transition_service_request(
         session=db,
@@ -230,4 +240,3 @@ async def change_service_request_status(
     await db.commit()
     await db.refresh(updated_req)
     return ServiceRequestResponse.model_validate(updated_req)
-

@@ -1,14 +1,15 @@
 import hashlib
 import uuid
-from sqlalchemy.ext.asyncio import AsyncSession
+
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import BusinessLogicError, ConflictError
 from app.models.inventory import InventoryItem, MaterialUsage
 from app.models.request import RequestStatusEnum, ServiceRequest
 
 
-def compute_payload_hash(*parts: str | int) -> str:
+def compute_payload_hash(*parts: object) -> str:
     combined = ":".join(str(p) for p in parts)
     return hashlib.sha256(combined.encode("utf-8")).hexdigest()
 
@@ -51,13 +52,19 @@ async def record_material_usage_idempotent(
     if not req:
         raise BusinessLogicError("Service request not found in organization")
     if req.status != RequestStatusEnum.IN_PROGRESS:
-        raise BusinessLogicError("Materials can only be written off while request is in IN_PROGRESS")
+        raise BusinessLogicError(
+            "Materials can only be written off while request is in IN_PROGRESS"
+        )
 
     # 3. Lock inventory item row FOR UPDATE to prevent race conditions (INV-04, postgres-concurrency)
-    stmt_item = select(InventoryItem).where(
-        InventoryItem.id == inventory_item_id,
-        InventoryItem.organization_id == organization_id,
-    ).with_for_update()
+    stmt_item = (
+        select(InventoryItem)
+        .where(
+            InventoryItem.id == inventory_item_id,
+            InventoryItem.organization_id == organization_id,
+        )
+        .with_for_update()
+    )
 
     item = (await session.execute(stmt_item)).scalar_one_or_none()
     if not item:

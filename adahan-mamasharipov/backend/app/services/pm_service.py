@@ -1,8 +1,9 @@
 import uuid
 from datetime import date, timedelta
+
 from dateutil.relativedelta import relativedelta
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.maintenance import MaintenancePlan, RecurrenceEnum
 from app.models.property_asset import Asset, AssetStatusEnum
@@ -18,7 +19,7 @@ async def generate_maintenance_requests(
 
     stmt_plans = select(MaintenancePlan).where(
         MaintenancePlan.organization_id == organization_id,
-        MaintenancePlan.is_active == True,
+        MaintenancePlan.is_active,
     )
     res_plans = await session.execute(stmt_plans)
     plans = list(res_plans.scalars().all())
@@ -46,13 +47,16 @@ async def generate_maintenance_requests(
                 new_req = ServiceRequest(
                     id=uuid.uuid4(),
                     organization_id=organization_id,
-                    customer_id=asset.property.customer_id if asset.property and asset.property.customer_id else uuid.uuid4(),
+                    customer_id=asset.property.customer_id
+                    if asset.property and asset.property.customer_id
+                    else uuid.uuid4(),
                     category_id=plan.category_id,
                     property_id=asset.property_id,
                     asset_id=asset.id,
                     maintenance_plan_id=plan.id,
                     title=f"[PM] {plan.title} - {cur_date.isoformat()}",
-                    description=plan.description or f"Scheduled preventive maintenance for {asset.name}",
+                    description=plan.description
+                    or f"Scheduled preventive maintenance for {asset.name}",
                     priority=plan.priority,
                     status=RequestStatusEnum.SUBMITTED,
                 )
@@ -66,4 +70,3 @@ async def generate_maintenance_requests(
 
     await session.commit()
     return created_requests
-

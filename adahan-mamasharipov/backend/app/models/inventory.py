@@ -1,11 +1,24 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from typing import TYPE_CHECKING
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.models.base import UUIDAuditMixin, utc_now
+
+if TYPE_CHECKING:
+    from app.models.request import ServiceRequest
 
 
 class InventoryItem(Base, UUIDAuditMixin):
@@ -16,7 +29,10 @@ class InventoryItem(Base, UUIDAuditMixin):
     )
 
     organization_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     code: Mapped[str] = mapped_column(String(100), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -25,7 +41,9 @@ class InventoryItem(Base, UUIDAuditMixin):
     reorder_threshold: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     price_tyiyn: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
 
-    usages: Mapped[list["MaterialUsage"]] = relationship("MaterialUsage", back_populates="inventory_item")
+    usages: Mapped[list["MaterialUsage"]] = relationship(
+        "MaterialUsage", back_populates="inventory_item"
+    )
 
 
 class MaterialUsage(Base, UUIDAuditMixin):
@@ -40,13 +58,22 @@ class MaterialUsage(Base, UUIDAuditMixin):
     )
     payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     organization_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     service_request_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("service_requests.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("service_requests.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     inventory_item_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("inventory_items.id", ondelete="RESTRICT"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("inventory_items.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
     )
     technician_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
@@ -55,8 +82,11 @@ class MaterialUsage(Base, UUIDAuditMixin):
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     price_tyiyn_snapshot: Mapped[int] = mapped_column(BigInteger, nullable=False)
     total_tyiyn: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    used_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
 
-    service_request: Mapped["ServiceRequest"] = relationship("ServiceRequest", back_populates="material_usages")
+    service_request: Mapped["ServiceRequest"] = relationship(
+        "ServiceRequest", back_populates="material_usages"
+    )
     inventory_item: Mapped["InventoryItem"] = relationship("InventoryItem", back_populates="usages")
-

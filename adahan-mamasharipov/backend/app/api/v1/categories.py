@@ -1,6 +1,7 @@
 import uuid
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, status
+
+from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,7 +9,10 @@ from app.api.deps import get_current_membership, require_roles
 from app.core.database import get_db
 from app.models.category import ServiceCategory
 from app.models.organization import OrganizationMembership, RoleEnum
-from app.schemas.category import ServiceCategoryCreate, ServiceCategoryResponse, ServiceCategoryUpdate
+from app.schemas.category import (
+    ServiceCategoryCreate,
+    ServiceCategoryResponse,
+)
 
 router = APIRouter(prefix="/categories", tags=["Service Categories"])
 
@@ -19,9 +23,11 @@ async def list_categories(
     db: Annotated[AsyncSession, Depends(get_db)],
     include_inactive: bool = False,
 ):
-    stmt = select(ServiceCategory).where(ServiceCategory.organization_id == membership.organization_id)
+    stmt = select(ServiceCategory).where(
+        ServiceCategory.organization_id == membership.organization_id
+    )
     if not include_inactive:
-        stmt = stmt.where(ServiceCategory.is_active == True)
+        stmt = stmt.where(ServiceCategory.is_active)
     res = await db.execute(stmt)
     return [ServiceCategoryResponse.model_validate(c) for c in res.scalars().all()]
 
@@ -45,4 +51,3 @@ async def create_category(
     await db.commit()
     await db.refresh(category)
     return ServiceCategoryResponse.model_validate(category)
-

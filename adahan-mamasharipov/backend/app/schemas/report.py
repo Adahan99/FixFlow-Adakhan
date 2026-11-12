@@ -1,4 +1,3 @@
-from datetime import date
 from pydantic import BaseModel
 
 
@@ -38,4 +37,3 @@ class DashboardMetricsResponse(BaseModel):
     category_breakdown: list[CategoryCount]
     daily_14_days_trend: list[DailyTrendPoint]
     technicians_load: list[TechnicianLoadInfo]
-

@@ -1,6 +1,8 @@
 import uuid
 from datetime import datetime
-from pydantic import BaseModel, model_validator
+
+from pydantic import BaseModel, ConfigDict, model_validator
+
 from app.models.assignment import AssignmentStatusEnum
 
 
@@ -46,6 +48,4 @@ class AssignmentResponse(BaseModel):
     rejection_reason: str | None
     created_at: datetime
 
-    class Config:
-        from_attributes = True
-
+    model_config = ConfigDict(from_attributes=True)

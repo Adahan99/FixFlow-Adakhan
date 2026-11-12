@@ -1,4 +1,5 @@
 from typing import Any
+
 from fastapi import HTTPException, status
 
 
@@ -38,7 +39,9 @@ class ForbiddenTenantAccessError(FixFlowAPIException):
 
 
 class ConflictError(FixFlowAPIException):
-    def __init__(self, message: str, code: str = "STATE_CONFLICT", details: dict[str, Any] | None = None):
+    def __init__(
+        self, message: str, code: str = "STATE_CONFLICT", details: dict[str, Any] | None = None
+    ):
         super().__init__(
             status_code=status.HTTP_409_CONFLICT,
             code=code,
@@ -48,7 +51,9 @@ class ConflictError(FixFlowAPIException):
 
 
 class BusinessLogicError(FixFlowAPIException):
-    def __init__(self, message: str, code: str = "INVALID_OPERATION", details: dict[str, Any] | None = None):
+    def __init__(
+        self, message: str, code: str = "INVALID_OPERATION", details: dict[str, Any] | None = None
+    ):
         super().__init__(
             status_code=status.HTTP_400_BAD_REQUEST,
             code=code,

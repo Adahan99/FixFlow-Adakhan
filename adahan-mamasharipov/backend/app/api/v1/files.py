@@ -1,6 +1,7 @@
 import os
 import uuid
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
@@ -37,8 +38,15 @@ async def upload_file(
         )
 
     # Validate image header magic bytes
-    if not (content.startswith(b"\xff\xd8\xff") or content.startswith(b"\x89PNG\r\n\x1a\n") or content.startswith(b"RIFF")):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Corrupted or invalid image binary payload")
+    if not (
+        content.startswith(b"\xff\xd8\xff")
+        or content.startswith(b"\x89PNG\r\n\x1a\n")
+        or content.startswith(b"RIFF")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Corrupted or invalid image binary payload",
+        )
 
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     file_extension = os.path.splitext(file.filename or "")[1] or ".bin"
@@ -91,4 +99,3 @@ async def download_file(
         media_type=evidence.content_type,
         filename=evidence.file_name,
     )
-

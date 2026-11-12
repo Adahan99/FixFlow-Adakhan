@@ -1,12 +1,13 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
 async def record_audit_event(
     session: AsyncSession,
-    organization_id: uuid.UUID | str,
+    organization_id: uuid.UUID | str | None,
     action: str,
     target_type: str,
     target_id: str,
@@ -19,8 +20,16 @@ async def record_audit_event(
     from app.models.audit import AuditEvent
 
     # Sanitize sensitive fields if present
-    safe_before = {k: v for k, v in (changes_before or {}).items() if "password" not in k and "token" not in k and "secret" not in k}
-    safe_after = {k: v for k, v in (changes_after or {}).items() if "password" not in k and "token" not in k and "secret" not in k}
+    safe_before = {
+        k: v
+        for k, v in (changes_before or {}).items()
+        if "password" not in k and "token" not in k and "secret" not in k
+    }
+    safe_after = {
+        k: v
+        for k, v in (changes_after or {}).items()
+        if "password" not in k and "token" not in k and "secret" not in k
+    }
 
     org_uuid = uuid.UUID(str(organization_id)) if organization_id else None
     user_uuid = uuid.UUID(str(user_id)) if user_id else None
@@ -35,7 +44,6 @@ async def record_audit_event(
         changes_before=safe_before,
         changes_after=safe_after,
         ip_address=ip_address,
-        timestamp=datetime.now(timezone.utc),
+        timestamp=datetime.now(UTC),
     )
     session.add(audit_entry)
-

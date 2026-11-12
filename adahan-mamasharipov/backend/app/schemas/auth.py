@@ -1,5 +1,6 @@
 import uuid
-from pydantic import BaseModel, EmailStr
+
+from pydantic import BaseModel, ConfigDict, EmailStr
 
 
 class LoginRequest(BaseModel):
@@ -31,8 +32,7 @@ class UserResponse(BaseModel):
     full_name: str
     is_active: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class MembershipInfo(BaseModel):
@@ -41,8 +41,7 @@ class MembershipInfo(BaseModel):
     role: str
     is_active: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CurrentUserWithMemberships(BaseModel):
@@ -50,4 +49,3 @@ class CurrentUserWithMemberships(BaseModel):
     active_organization_id: uuid.UUID | None
     active_role: str | None
     memberships: list[MembershipInfo]
-

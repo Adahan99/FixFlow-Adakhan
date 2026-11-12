@@ -1,5 +1,7 @@
 import uuid
-from pydantic import BaseModel
+
+from pydantic import BaseModel, ConfigDict
+
 from app.models.organization import RoleEnum
 
 
@@ -26,8 +28,7 @@ class OrganizationResponse(OrganizationBase):
     id: uuid.UUID
     is_active: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class MembershipCreate(BaseModel):
@@ -47,6 +48,4 @@ class MembershipResponse(BaseModel):
     role: RoleEnum
     is_active: bool
 
-    class Config:
-        from_attributes = True
-
+    model_config = ConfigDict(from_attributes=True)

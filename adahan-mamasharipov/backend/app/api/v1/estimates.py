@@ -1,16 +1,16 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_membership, require_roles
+from app.api.deps import require_roles
 from app.core.database import get_db
 from app.models.estimate import Estimate, EstimateLine, EstimateStatusEnum
 from app.models.organization import OrganizationMembership, RoleEnum
-from app.models.request import ServiceRequest
 from app.schemas.estimate import EstimateCreate, EstimateDecision, EstimateResponse
 
 router = APIRouter(prefix="/estimates", tags=["Estimates"])
@@ -19,20 +19,31 @@ router = APIRouter(prefix="/estimates", tags=["Estimates"])
 @router.post("", response_model=EstimateResponse)
 async def create_estimate(
     data: EstimateCreate,
-    membership: Annotated[OrganizationMembership, Depends(require_roles(RoleEnum.DISPATCHER, RoleEnum.ADMIN))],
+    membership: Annotated[
+        OrganizationMembership, Depends(require_roles(RoleEnum.DISPATCHER, RoleEnum.ADMIN))
+    ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     # Find latest version for this request
-    stmt_v = select(Estimate.version).where(
-        Estimate.service_request_id == data.service_request_id
-    ).order_by(desc(Estimate.version)).limit(1)
+    stmt_v = (
+        select(Estimate.version)
+        .where(Estimate.service_request_id == data.service_request_id)
+        .order_by(desc(Estimate.version))
+        .limit(1)
+    )
     latest_v = (await db.execute(stmt_v)).scalar_one_or_none() or 0
     new_version = latest_v + 1
 
     # Mark previous estimates as SUPERSEDED
     stmt_prev = select(Estimate).where(
         Estimate.service_request_id == data.service_request_id,
-        Estimate.status.in_([EstimateStatusEnum.DRAFT, EstimateStatusEnum.AWAITING_APPROVAL, EstimateStatusEnum.REJECTED]),
+        Estimate.status.in_(
+            [
+                EstimateStatusEnum.DRAFT,
+                EstimateStatusEnum.AWAITING_APPROVAL,
+                EstimateStatusEnum.REJECTED,
+            ]
+        ),
     )
     res_prev = await db.execute(stmt_prev)
     for prev in res_prev.scalars().all():
@@ -98,21 +109,26 @@ async def decide_estimate(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Estimate not found")
 
     if estimate.status != EstimateStatusEnum.AWAITING_APPROVAL:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Estimate is not awaiting approval")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Estimate is not awaiting approval"
+        )
 
     if data.action.upper() == "APPROVE":
         estimate.status = EstimateStatusEnum.APPROVED
         estimate.approved_by_user_id = membership.user_id
-        estimate.approved_at = datetime.now(timezone.utc)
+        estimate.approved_at = datetime.now(UTC)
     elif data.action.upper() == "REJECT":
         if not data.reason:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Rejection requires reason (EST-03)")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Rejection requires reason (EST-03)"
+            )
         estimate.status = EstimateStatusEnum.REJECTED
         estimate.rejection_reason = data.reason
     else:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Action must be APPROVE or REJECT")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Action must be APPROVE or REJECT"
+        )
 
     await db.commit()
     await db.refresh(estimate)
     return EstimateResponse.model_validate(estimate)
-

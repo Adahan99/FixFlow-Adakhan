@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
-from app.api.v1.assignments import router as assignments_router
 from app.api.v1.assets import router as assets_router
+from app.api.v1.assignments import router as assignments_router
 from app.api.v1.audit import router as audit_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.categories import router as categories_router
@@ -37,4 +37,3 @@ api_v1_router.include_router(notifications_router)
 api_v1_router.include_router(reports_router)
 api_v1_router.include_router(audit_router)
 api_v1_router.include_router(events_router)
-

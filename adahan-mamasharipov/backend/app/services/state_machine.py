@@ -1,20 +1,23 @@
 import uuid
+
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 
 from app.core.audit import record_audit_event
 from app.core.exceptions import BusinessLogicError, ConflictError
-from app.models.assignment import Assignment, AssignmentStatusEnum
 from app.models.estimate import Estimate, EstimateStatusEnum
 from app.models.file import EvidenceFile, FileTypeEnum
 from app.models.organization import RoleEnum
 from app.models.request import RequestStatusEnum, ServiceRequest
 
-
 VALID_TRANSITIONS: dict[RequestStatusEnum, list[RequestStatusEnum]] = {
     RequestStatusEnum.SUBMITTED: [RequestStatusEnum.TRIAGED, RequestStatusEnum.CANCELED],
     RequestStatusEnum.TRIAGED: [RequestStatusEnum.SCHEDULED, RequestStatusEnum.CANCELED],
-    RequestStatusEnum.SCHEDULED: [RequestStatusEnum.ACCEPTED, RequestStatusEnum.TRIAGED, RequestStatusEnum.CANCELED],
+    RequestStatusEnum.SCHEDULED: [
+        RequestStatusEnum.ACCEPTED,
+        RequestStatusEnum.TRIAGED,
+        RequestStatusEnum.CANCELED,
+    ],
     RequestStatusEnum.ACCEPTED: [RequestStatusEnum.IN_PROGRESS, RequestStatusEnum.TRIAGED],
     RequestStatusEnum.IN_PROGRESS: [RequestStatusEnum.BLOCKED, RequestStatusEnum.COMPLETED],
     RequestStatusEnum.BLOCKED: [RequestStatusEnum.IN_PROGRESS],
@@ -50,17 +53,23 @@ async def transition_service_request(
         if user_role not in (RoleEnum.DISPATCHER, RoleEnum.ADMIN):
             raise BusinessLogicError("Only dispatcher or administrator can schedule requests")
 
-    elif current_status == RequestStatusEnum.SCHEDULED and target_status == RequestStatusEnum.ACCEPTED:
+    elif (
+        current_status == RequestStatusEnum.SCHEDULED
+        and target_status == RequestStatusEnum.ACCEPTED
+    ):
         if user_role != RoleEnum.TECHNICIAN:
             raise BusinessLogicError("Only the assigned technician can accept the task")
 
-    elif current_status == RequestStatusEnum.ACCEPTED and target_status == RequestStatusEnum.IN_PROGRESS:
+    elif (
+        current_status == RequestStatusEnum.ACCEPTED
+        and target_status == RequestStatusEnum.IN_PROGRESS
+    ):
         if user_role != RoleEnum.TECHNICIAN:
             raise BusinessLogicError("Only technician can start work")
         # EST-04: If estimate is in AWAITING_APPROVAL, start is blocked
         stmt = select(Estimate).where(
             Estimate.service_request_id == service_request.id,
-            Estimate.status == EstimateStatusEnum.AWAITING_APPROVAL
+            Estimate.status == EstimateStatusEnum.AWAITING_APPROVAL,
         )
         res = await session.execute(stmt)
         if res.scalar_one_or_none() is not None:
@@ -71,7 +80,10 @@ async def transition_service_request(
             raise BusinessLogicError("Blocking a task requires a mandatory reason (LIFE-04)")
         service_request.blocked_reason = reason
 
-    elif current_status == RequestStatusEnum.BLOCKED and target_status == RequestStatusEnum.IN_PROGRESS:
+    elif (
+        current_status == RequestStatusEnum.BLOCKED
+        and target_status == RequestStatusEnum.IN_PROGRESS
+    ):
         if not reason or len(reason.strip()) == 0:
             raise BusinessLogicError("Resuming a blocked task requires a resolution note (LIFE-04)")
 
@@ -86,7 +98,7 @@ async def transition_service_request(
         # Check at least one photo
         stmt_photos = select(func.count(EvidenceFile.id)).where(
             EvidenceFile.service_request_id == service_request.id,
-            EvidenceFile.file_type == FileTypeEnum.COMPLETION_PHOTO
+            EvidenceFile.file_type == FileTypeEnum.COMPLETION_PHOTO,
         )
         photo_count = (await session.execute(stmt_photos)).scalar() or 0
         if photo_count < 1:
@@ -97,7 +109,9 @@ async def transition_service_request(
             pass
         elif user_role in (RoleEnum.DISPATCHER, RoleEnum.ADMIN):
             if not reason:
-                raise BusinessLogicError("Closing completed request by dispatcher/admin requires reason (LIFE-06)")
+                raise BusinessLogicError(
+                    "Closing completed request by dispatcher/admin requires reason (LIFE-06)"
+                )
         else:
             raise BusinessLogicError("Unauthorized role for closing request")
 
@@ -114,7 +128,9 @@ async def transition_service_request(
                 raise BusinessLogicError("Customer can only cancel SUBMITTED requests (LIFE-07)")
         elif user_role in (RoleEnum.DISPATCHER, RoleEnum.ADMIN):
             if not reason:
-                raise BusinessLogicError("Cancellation by dispatcher/admin requires reason (LIFE-07)")
+                raise BusinessLogicError(
+                    "Cancellation by dispatcher/admin requires reason (LIFE-07)"
+                )
             service_request.cancellation_reason = reason
         else:
             raise BusinessLogicError("Unauthorized role to cancel request")
@@ -135,4 +151,3 @@ async def transition_service_request(
     )
 
     return service_request
-

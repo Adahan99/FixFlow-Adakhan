@@ -1,6 +1,7 @@
 import uuid
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, status
+
+from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,7 +29,9 @@ async def list_properties(
 @router.post("", response_model=PropertyResponse)
 async def create_property(
     data: PropertyCreate,
-    membership: Annotated[OrganizationMembership, Depends(require_roles(RoleEnum.ADMIN, RoleEnum.DISPATCHER))],
+    membership: Annotated[
+        OrganizationMembership, Depends(require_roles(RoleEnum.ADMIN, RoleEnum.DISPATCHER))
+    ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     prop = Property(
@@ -43,4 +46,3 @@ async def create_property(
     await db.commit()
     await db.refresh(prop)
     return PropertyResponse.model_validate(prop)
-

@@ -1,24 +1,29 @@
 FROM python:3.13-slim
 
-WORKDIR /app
-
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=0 \
+    PATH="/app/.venv/bin:$PATH"
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir uv==0.13.7 \
+    && useradd --create-home --uid 10001 fixflow \
+    && mkdir -p /app /data/uploads \
+    && chown -R fixflow:fixflow /app /data
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+WORKDIR /app
+USER fixflow
 
-COPY pyproject.toml ./
+# Dependencies first (cached layer); the lockfile is authoritative (TECH-05).
+COPY --chown=fixflow:fixflow pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev
 
-RUN uv pip install --system -e .
+COPY --chown=fixflow:fixflow . .
 
-COPY . .
-
+ENV UPLOAD_DIR=/data/uploads
+VOLUME ["/data/uploads"]
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
-
+# Applies migrations, then serves (TECH-06). Worker count is configurable (SEC-07).
+ENTRYPOINT ["./docker-entrypoint.sh"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

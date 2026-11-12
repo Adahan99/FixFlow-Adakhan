@@ -1,5 +1,6 @@
 import uuid
 from typing import Annotated
+
 from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
@@ -34,9 +35,9 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid user ID in token",
-        )
+        ) from None
 
-    stmt = select(User).where(User.id == user_uuid, User.is_active == True)
+    stmt = select(User).where(User.id == user_uuid, User.is_active)
     result = await db.execute(stmt)
     user = result.scalar_one_or_none()
     if not user:
@@ -56,8 +57,7 @@ async def get_current_membership(
     if not x_organization_id:
         # Check if user has exactly one membership
         stmt = select(OrganizationMembership).where(
-            OrganizationMembership.user_id == current_user.id,
-            OrganizationMembership.is_active == True
+            OrganizationMembership.user_id == current_user.id, OrganizationMembership.is_active
         )
         res = await db.execute(stmt)
         memberships = res.scalars().all()
@@ -74,12 +74,12 @@ async def get_current_membership(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid organization ID format in header",
-        )
+        ) from None
 
     stmt = select(OrganizationMembership).where(
         OrganizationMembership.organization_id == org_uuid,
         OrganizationMembership.user_id == current_user.id,
-        OrganizationMembership.is_active == True
+        OrganizationMembership.is_active,
     )
     res = await db.execute(stmt)
     membership = res.scalar_one_or_none()
@@ -92,12 +92,14 @@ async def get_current_membership(
 
 
 def require_roles(*allowed_roles: RoleEnum):
-    def role_checker(membership: Annotated[OrganizationMembership, Depends(get_current_membership)]):
+    def role_checker(
+        membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
+    ):
         if membership.role not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Operation requires one of roles: {[r.value for r in allowed_roles]}, current: {membership.role.value}",
             )
         return membership
-    return role_checker
 
+    return role_checker

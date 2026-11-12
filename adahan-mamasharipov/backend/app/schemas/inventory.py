@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class InventoryItemCreate(BaseModel):
@@ -36,8 +37,7 @@ class InventoryItemResponse(BaseModel):
     is_low_stock: bool = False
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class MaterialUsageResponse(BaseModel):
@@ -52,6 +52,4 @@ class MaterialUsageResponse(BaseModel):
     total_tyiyn: int
     used_at: datetime
 
-    class Config:
-        from_attributes = True
-
+    model_config = ConfigDict(from_attributes=True)

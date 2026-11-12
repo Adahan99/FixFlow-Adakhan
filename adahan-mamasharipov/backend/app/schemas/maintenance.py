@@ -1,6 +1,8 @@
 import uuid
 from datetime import date, datetime
-from pydantic import BaseModel
+
+from pydantic import BaseModel, ConfigDict
+
 from app.models.maintenance import RecurrenceEnum
 from app.models.request import RequestPriorityEnum
 
@@ -28,10 +30,8 @@ class MaintenancePlanResponse(BaseModel):
     is_active: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class MaintenanceTriggerRequest(BaseModel):
     as_of: date | None = None
-

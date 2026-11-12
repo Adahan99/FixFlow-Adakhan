@@ -1,19 +1,20 @@
-from app.models.base import Base, UUIDAuditMixin
-from app.models.user import User
-from app.models.organization import Organization, OrganizationMembership, RoleEnum
-from app.models.technician import TechnicianProfile, TechnicianSkill, TechnicianAvailability
-from app.models.property_asset import Property, Asset, AssetServiceHistory, AssetStatusEnum
-from app.models.category import ServiceCategory
-from app.models.request import ServiceRequest, RequestPriorityEnum, RequestStatusEnum, SLAStatusEnum
+from app.core.database import Base
 from app.models.assignment import Assignment, AssignmentStatusEnum
+from app.models.audit import AuditEvent
+from app.models.base import UUIDAuditMixin
+from app.models.category import ServiceCategory
 from app.models.estimate import Estimate, EstimateLine, EstimateStatusEnum
+from app.models.feedback import Feedback
+from app.models.file import EvidenceFile, FileTypeEnum
 from app.models.inventory import InventoryItem, MaterialUsage
 from app.models.maintenance import MaintenancePlan, RecurrenceEnum
-from app.models.note import WorkNote, NoteVisibilityEnum
-from app.models.file import EvidenceFile, FileTypeEnum
+from app.models.note import NoteVisibilityEnum, WorkNote
 from app.models.notification import Notification, NotificationTypeEnum
-from app.models.feedback import Feedback
-from app.models.audit import AuditEvent
+from app.models.organization import Organization, OrganizationMembership, RoleEnum
+from app.models.property_asset import Asset, AssetServiceHistory, AssetStatusEnum, Property
+from app.models.request import RequestPriorityEnum, RequestStatusEnum, ServiceRequest, SLAStatusEnum
+from app.models.technician import TechnicianAvailability, TechnicianProfile, TechnicianSkill
+from app.models.user import User
 
 __all__ = [
     "Base",
@@ -52,4 +53,3 @@ __all__ = [
     "Feedback",
     "AuditEvent",
 ]
-

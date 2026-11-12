@@ -1,12 +1,12 @@
 import uuid
-from datetime import datetime, time, timedelta, timezone
 import zoneinfo
-from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.notification import Notification, NotificationTypeEnum
-from app.models.organization import Organization
-from app.models.request import RequestPriorityEnum, RequestStatusEnum, SLAStatusEnum, ServiceRequest
+from app.models.request import RequestPriorityEnum, RequestStatusEnum, ServiceRequest, SLAStatusEnum
 
 BUDGET_HOURS: dict[RequestPriorityEnum, int] = {
     RequestPriorityEnum.HIGH: 8,
@@ -54,15 +54,19 @@ def calculate_working_deadline(
             remaining_minutes -= available_today_mins
             cur = (cur + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
 
-    return cur.astimezone(timezone.utc)
+    return cur.astimezone(UTC)
 
 
-async def check_and_escalate_sla(session: AsyncSession, organization_id: uuid.UUID) -> list[ServiceRequest]:
+async def check_and_escalate_sla(
+    session: AsyncSession, organization_id: uuid.UUID
+) -> list[ServiceRequest]:
     """Finds overdue requests and triggers a single escalation notification (SLA-06, SLA-07)."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     stmt = select(ServiceRequest).where(
         ServiceRequest.organization_id == organization_id,
-        ServiceRequest.status.not_in([RequestStatusEnum.COMPLETED, RequestStatusEnum.CLOSED, RequestStatusEnum.CANCELED]),
+        ServiceRequest.status.not_in(
+            [RequestStatusEnum.COMPLETED, RequestStatusEnum.CLOSED, RequestStatusEnum.CANCELED]
+        ),
         ServiceRequest.sla_deadline < now,
         ServiceRequest.escalated_at.is_(None),
     )
@@ -87,4 +91,3 @@ async def check_and_escalate_sla(session: AsyncSession, organization_id: uuid.UU
 
     await session.commit()
     return overdue_requests
-

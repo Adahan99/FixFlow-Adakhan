@@ -1,5 +1,6 @@
 import uuid
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,8 +9,8 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import get_current_membership, require_roles
 from app.core.database import get_db
 from app.models.organization import OrganizationMembership, RoleEnum
-from app.models.property_asset import Asset, AssetStatusEnum, Property
-from app.schemas.property_asset import AssetCreate, AssetResponse, AssetUpdate
+from app.models.property_asset import Asset, Property
+from app.schemas.property_asset import AssetCreate, AssetResponse
 
 router = APIRouter(prefix="/assets", tags=["Assets"])
 
@@ -33,7 +34,9 @@ async def list_assets(
 @router.post("", response_model=AssetResponse)
 async def create_asset(
     data: AssetCreate,
-    membership: Annotated[OrganizationMembership, Depends(require_roles(RoleEnum.ADMIN, RoleEnum.DISPATCHER))],
+    membership: Annotated[
+        OrganizationMembership, Depends(require_roles(RoleEnum.ADMIN, RoleEnum.DISPATCHER))
+    ],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     # Verify property belongs to same organization
@@ -43,7 +46,9 @@ async def create_asset(
     )
     prop = (await db.execute(stmt_prop)).scalar_one_or_none()
     if not prop:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Property not found in organization")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Property not found in organization"
+        )
 
     # Check unique code
     stmt_code = select(Asset).where(
@@ -51,7 +56,10 @@ async def create_asset(
         Asset.code == data.code,
     )
     if (await db.execute(stmt_code)).scalar_one_or_none() is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Asset code must be unique within organization")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Asset code must be unique within organization",
+        )
 
     asset = Asset(
         id=uuid.uuid4(),
@@ -69,4 +77,3 @@ async def create_asset(
     await db.commit()
     await db.refresh(asset)
     return AssetResponse.model_validate(asset)
-
