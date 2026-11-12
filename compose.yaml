@@ -1,0 +1,4 @@
+# Root wrapper forwarding to participant folder adahan-mamasharipov
+include:
+  - path: ./adahan-mamasharipov/compose.yaml
+

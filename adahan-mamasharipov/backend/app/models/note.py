@@ -1,0 +1,39 @@
+import enum
+import uuid
+from sqlalchemy import Enum, ForeignKey, Text
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.database import Base
+from app.models.base import UUIDAuditMixin
+
+
+class NoteVisibilityEnum(str, enum.Enum):
+    PUBLIC = "PUBLIC"
+    INTERNAL = "INTERNAL"
+
+
+class WorkNote(Base, UUIDAuditMixin):
+    __tablename__ = "work_notes"
+
+    client_command_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), unique=True, nullable=True, index=True
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    service_request_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("service_requests.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    author_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+
+    visibility: Mapped[NoteVisibilityEnum] = mapped_column(
+        Enum(NoteVisibilityEnum, name="note_visibility_enum"), default=NoteVisibilityEnum.PUBLIC, nullable=False
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+
+    service_request: Mapped["ServiceRequest"] = relationship("ServiceRequest", back_populates="notes")
+    author: Mapped["User"] = relationship("User")
+

@@ -1,0 +1,39 @@
+# Git ignore for FixFlow monorepo
+.env
+*.log
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Node / Bun / Next.js
+node_modules/
+.next/
+out/
+dist/
+build/
+.bun/
+
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+*.apk
+*.aab
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Database / Volumes
+pgdata/
+uploads/
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
