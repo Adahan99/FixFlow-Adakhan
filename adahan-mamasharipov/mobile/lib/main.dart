@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'features/auth/login_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const FixFlowApp());
+  // Riverpod is the single state-management approach for the app (TECH-03).
+  runApp(const ProviderScope(child: FixFlowApp()));
 }
 
 class FixFlowApp extends StatelessWidget {
@@ -22,4 +24,3 @@ class FixFlowApp extends StatelessWidget {
     );
   }
 }
-

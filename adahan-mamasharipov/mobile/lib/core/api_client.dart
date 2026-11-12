@@ -16,9 +16,7 @@ class ApiClient {
     final token = prefs.getString('token');
     final orgId = prefs.getString('org_id');
 
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-    };
+    final headers = <String, String>{'Content-Type': 'application/json'};
     if (token != null) {
       headers['Authorization'] = 'Bearer $token';
     }
@@ -31,14 +29,22 @@ class ApiClient {
   static Future<dynamic> get(String endpoint) async {
     final baseUrl = await getBaseUrl();
     final headers = await _headers();
-    final response = await http.get(Uri.parse('$baseUrl$endpoint'), headers: headers);
+    final response = await http.get(
+      Uri.parse('$baseUrl$endpoint'),
+      headers: headers,
+    );
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return jsonDecode(response.body);
     }
-    throw Exception('GET $endpoint failed: ${response.statusCode} - ${response.body}');
+    throw Exception(
+      'GET $endpoint failed: ${response.statusCode} - ${response.body}',
+    );
   }
 
-  static Future<dynamic> post(String endpoint, Map<String, dynamic> body) async {
+  static Future<dynamic> post(
+    String endpoint,
+    Map<String, dynamic> body,
+  ) async {
     final baseUrl = await getBaseUrl();
     final headers = await _headers();
     final response = await http.post(
@@ -49,7 +55,8 @@ class ApiClient {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return jsonDecode(response.body);
     }
-    throw Exception('POST $endpoint failed: ${response.statusCode} - ${response.body}');
+    throw Exception(
+      'POST $endpoint failed: ${response.statusCode} - ${response.body}',
+    );
   }
 }
-

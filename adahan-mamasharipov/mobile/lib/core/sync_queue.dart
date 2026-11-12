@@ -24,24 +24,24 @@ class QueuedAction {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'clientCommandId': clientCommandId,
-        'actionType': actionType,
-        'requestId': requestId,
-        'payload': payload,
-        'queuedAt': queuedAt.toIso8601String(),
-        'lastError': lastError,
-      };
+    'id': id,
+    'clientCommandId': clientCommandId,
+    'actionType': actionType,
+    'requestId': requestId,
+    'payload': payload,
+    'queuedAt': queuedAt.toIso8601String(),
+    'lastError': lastError,
+  };
 
   factory QueuedAction.fromJson(Map<String, dynamic> json) => QueuedAction(
-        id: json['id'],
-        clientCommandId: json['clientCommandId'],
-        actionType: json['actionType'],
-        requestId: json['requestId'],
-        payload: json['payload'] as Map<String, dynamic>,
-        queuedAt: DateTime.parse(json['queuedAt']),
-        lastError: json['lastError'],
-      );
+    id: json['id'],
+    clientCommandId: json['clientCommandId'],
+    actionType: json['actionType'],
+    requestId: json['requestId'],
+    payload: json['payload'] as Map<String, dynamic>,
+    queuedAt: DateTime.parse(json['queuedAt']),
+    lastError: json['lastError'],
+  );
 }
 
 class SyncQueue {
@@ -89,7 +89,9 @@ class SyncQueue {
 
   static Future<void> _saveQueue(List<QueuedAction> queue) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_queueKey, jsonEncode(queue.map((e) => e.toJson()).toList()));
+    await prefs.setString(
+      _queueKey,
+      jsonEncode(queue.map((e) => e.toJson()).toList()),
+    );
   }
 }
-

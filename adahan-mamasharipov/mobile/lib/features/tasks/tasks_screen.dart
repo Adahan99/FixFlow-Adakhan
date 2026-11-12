@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import '../../core/offline_storage.dart';
 import '../../core/sync_queue.dart';
@@ -57,10 +57,7 @@ class _TasksScreenState extends State<TasksScreen> {
         backgroundColor: Colors.indigo,
         foregroundColor: Colors.white,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _loadTasks,
-          ),
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _loadTasks),
         ],
       ),
       body: Column(
@@ -76,7 +73,10 @@ class _TasksScreenState extends State<TasksScreen> {
                   Expanded(
                     child: Text(
                       'Working in Offline Mode. Showing cached tasks.',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],
@@ -103,28 +103,32 @@ class _TasksScreenState extends State<TasksScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _tasks.isEmpty
-                    ? const Center(child: Text('No assigned tasks'))
-                    : ListView.builder(
-                        itemCount: _tasks.length,
-                        itemBuilder: (context, index) {
-                          final task = _tasks[index];
-                          return Card(
-                            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            child: ListTile(
-                              title: Text('Task #${task['id']?.toString().substring(0, 8) ?? ''}'),
-                              subtitle: Text('Status: ${task['status']}'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () {
-                                // Task details
-                              },
-                            ),
-                          );
-                        },
-                      ),
+                ? const Center(child: Text('No assigned tasks'))
+                : ListView.builder(
+                    itemCount: _tasks.length,
+                    itemBuilder: (context, index) {
+                      final task = _tasks[index];
+                      return Card(
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: ListTile(
+                          title: Text(
+                            'Task #${task['id']?.toString().substring(0, 8) ?? ''}',
+                          ),
+                          subtitle: Text('Status: ${task['status']}'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            // Task details
+                          },
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
     );
   }
 }
-

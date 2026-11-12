@@ -30,10 +30,7 @@ FixFlow is a comprehensive field service management and facility maintenance pla
    ```bash
    docker compose up -d --build
    ```
-3. Run database migrations:
-   ```bash
-   docker compose exec backend alembic upgrade head
-   ```
+3. Migrations are applied automatically by the backend container on start (`alembic upgrade head`).
 4. Populate deterministic seed data:
    ```bash
    docker compose exec backend python -m app.seed.seed_data
