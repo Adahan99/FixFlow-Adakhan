@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
 from app.models.enums import (
     AssignmentStatus,
@@ -108,11 +108,27 @@ class NoteOut(ORMModel):
     visibility: NoteVisibility
     body: str
     created_at: datetime
+    client_command_id: uuid.UUID | None = None
+
+
+class NoteCreate(BaseModel):
+    # Generated once by the client when the note is written; every retry reuses it (API-04).
+    client_command_id: uuid.UUID
+    visibility: NoteVisibility = NoteVisibility.PUBLIC
+    body: str = Field(min_length=1, max_length=3000)
+
+    @field_validator("body")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
 
 
 class FileOut(ORMModel):
     id: uuid.UUID
     kind: FileKind
+    note_id: uuid.UUID | None = None
     content_type: str
     size_bytes: int
     width: int | None

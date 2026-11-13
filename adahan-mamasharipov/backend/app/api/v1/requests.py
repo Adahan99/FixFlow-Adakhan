@@ -57,6 +57,7 @@ from app.schemas.requests import (
 from app.services import sla_clock
 from app.services.audit import record_audit
 from app.services.lifecycle import allowed_actions, apply_transition
+from app.services.notes import visible_files_stmt, visible_notes_stmt
 from app.services.sla_calendar import (
     BUDGET_MINUTES,
     load_calendar,
@@ -350,18 +351,12 @@ async def _detail(db, ctx: OrgContext, request_id: uuid.UUID) -> RequestDetail:
             .order_by(MaterialUsage.used_at)
         )
     ).all()
-    notes_stmt = select(WorkNote).where(
-        WorkNote.organization_id == org, WorkNote.service_request_id == req.id
-    )
-    if ctx.role == Role.CUSTOMER:  # internal notes are never shown to customers (COMM-01)
-        notes_stmt = notes_stmt.where(WorkNote.visibility == NoteVisibility.PUBLIC)
-    notes = (await db.execute(notes_stmt.order_by(WorkNote.created_at))).scalars()
+    # internal notes and their attachments are never shown to customers (COMM-01)
+    notes = (
+        await db.execute(visible_notes_stmt(ctx, req.id).order_by(WorkNote.created_at, WorkNote.id))
+    ).scalars()
     files = (
-        await db.execute(
-            select(EvidenceFile)
-            .where(EvidenceFile.organization_id == org, EvidenceFile.service_request_id == req.id)
-            .order_by(EvidenceFile.created_at)
-        )
+        await db.execute(visible_files_stmt(ctx, req.id).order_by(EvidenceFile.created_at))
     ).scalars()
     history = (
         await db.execute(
