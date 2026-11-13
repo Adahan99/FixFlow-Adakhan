@@ -3,21 +3,33 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy import delete, func, select
 
 from app.api.deps import DB, Org, OrgContext, require_roles
 from app.core.exceptions import BusinessRuleError, ConflictError, NotFoundError
 from app.core.security import hash_password
-from app.models import AuditEvent, Organization, OrganizationMembership, Role, User
+from app.models import (
+    AuditEvent,
+    Organization,
+    OrganizationHoliday,
+    OrganizationMembership,
+    OrganizationWorkingHours,
+    Role,
+    User,
+)
 from app.schemas.common import Page, Pagination
 from app.schemas.organization import (
     AuditEventOut,
+    HolidayCreate,
+    HolidayOut,
     MemberCreate,
     MemberOut,
     MemberUpdate,
     OrganizationOut,
     OrganizationUpdate,
+    WorkingHoursInterval,
+    WorkingHoursSet,
 )
 from app.services.audit import record_audit
 from app.services.auth import normalize_email
@@ -251,3 +263,133 @@ async def list_audit_events(
         page=pg.page,
         page_size=pg.page_size,
     )
+
+
+@router.get("/organization/working-hours", response_model=WorkingHoursSet)
+async def get_working_hours(ctx: Org, db: DB):
+    """Configured intervals; an empty list means the default Mon-Fri 09:00-18:00 (SLA-01)."""
+    rows = (
+        await db.execute(
+            select(OrganizationWorkingHours)
+            .where(OrganizationWorkingHours.organization_id == ctx.organization_id)
+            .order_by(OrganizationWorkingHours.weekday, OrganizationWorkingHours.open_time)
+        )
+    ).scalars()
+    return WorkingHoursSet(
+        intervals=[
+            WorkingHoursInterval(weekday=r.weekday, open_time=r.open_time, close_time=r.close_time)
+            for r in rows
+        ]
+    )
+
+
+@router.put("/organization/working-hours", response_model=WorkingHoursSet)
+async def set_working_hours(data: WorkingHoursSet, ctx: AdminOnly, db: DB):
+    """Replaces the weekly schedule atomically. Weekends are simply days without intervals."""
+    before = await get_working_hours(ctx, db)
+    await db.execute(
+        delete(OrganizationWorkingHours).where(
+            OrganizationWorkingHours.organization_id == ctx.organization_id
+        )
+    )
+    for iv in data.intervals:
+        db.add(
+            OrganizationWorkingHours(
+                organization_id=ctx.organization_id,
+                weekday=iv.weekday,
+                open_time=iv.open_time,
+                close_time=iv.close_time,
+            )
+        )
+    record_audit(
+        db,
+        action="WORKING_HOURS_UPDATED",
+        entity_type="Organization",
+        entity_id=ctx.organization_id,
+        organization_id=ctx.organization_id,
+        actor_id=ctx.user_id,
+        before=before.model_dump(mode="json"),
+        after=data.model_dump(mode="json"),
+        ip_address=ctx.ip,
+    )
+    await db.commit()
+    return data
+
+
+@router.get("/organization/holidays", response_model=Page[HolidayOut])
+async def list_holidays(ctx: Org, db: DB, pg: Pagination):
+    base = select(OrganizationHoliday).where(
+        OrganizationHoliday.organization_id == ctx.organization_id
+    )
+    total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
+    rows = (
+        await db.execute(
+            base.order_by(OrganizationHoliday.holiday_date).offset(pg.offset).limit(pg.page_size)
+        )
+    ).scalars()
+    return Page(
+        items=[HolidayOut.model_validate(r) for r in rows],
+        total=total,
+        page=pg.page,
+        page_size=pg.page_size,
+    )
+
+
+@router.post("/organization/holidays", response_model=HolidayOut, status_code=201)
+async def add_holiday(data: HolidayCreate, ctx: AdminOnly, db: DB):
+    exists = (
+        await db.execute(
+            select(OrganizationHoliday.id).where(
+                OrganizationHoliday.organization_id == ctx.organization_id,
+                OrganizationHoliday.holiday_date == data.holiday_date,
+            )
+        )
+    ).first()
+    if exists:
+        raise ConflictError("This date is already a holiday", "DUPLICATE_RESOURCE")
+    holiday = OrganizationHoliday(
+        id=uuid.uuid4(),
+        organization_id=ctx.organization_id,
+        holiday_date=data.holiday_date,
+        name=data.name,
+    )
+    db.add(holiday)
+    record_audit(
+        db,
+        action="HOLIDAY_ADDED",
+        entity_type="OrganizationHoliday",
+        entity_id=holiday.id,
+        organization_id=ctx.organization_id,
+        actor_id=ctx.user_id,
+        after=data.model_dump(mode="json"),
+        ip_address=ctx.ip,
+    )
+    await db.commit()
+    return holiday
+
+
+@router.delete("/organization/holidays/{holiday_id}", status_code=204)
+async def remove_holiday(holiday_id: uuid.UUID, ctx: AdminOnly, db: DB):
+    holiday = (
+        await db.execute(
+            select(OrganizationHoliday).where(
+                OrganizationHoliday.id == holiday_id,
+                OrganizationHoliday.organization_id == ctx.organization_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if holiday is None:
+        raise NotFoundError("Holiday")
+    await db.delete(holiday)
+    record_audit(
+        db,
+        action="HOLIDAY_REMOVED",
+        entity_type="OrganizationHoliday",
+        entity_id=holiday.id,
+        organization_id=ctx.organization_id,
+        actor_id=ctx.user_id,
+        before={"holiday_date": holiday.holiday_date, "name": holiday.name},
+        ip_address=ctx.ip,
+    )
+    await db.commit()
+    return Response(status_code=204)

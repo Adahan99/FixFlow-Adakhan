@@ -121,6 +121,8 @@ class ServiceRequest(TenantModel):
     # SLA (SLA-02..05): the due time is derived from working-hour calendar + SlaEvent history.
     sla_budget_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     sla_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Moment at which the remaining SLA time drops to 25% of the budget (AT_RISK, SLA-04).
+    sla_at_risk_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sla_final_status: Mapped[str | None] = mapped_column(String(16))
     escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

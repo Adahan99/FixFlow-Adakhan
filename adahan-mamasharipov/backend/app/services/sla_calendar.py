@@ -1,0 +1,151 @@
+"""Working-hour calendar and SLA arithmetic (SLA-01, SLA-02, SLA-04, SLA-05).
+
+All instants are UTC; working windows are defined in the organization's IANA timezone.
+Default calendar (SLA-01): Monday-Friday 09:00-18:00, weekends closed, no holidays.
+"""
+
+import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import BusinessRuleError
+from app.models import (
+    Organization,
+    OrganizationHoliday,
+    OrganizationWorkingHours,
+)
+from app.models.enums import Priority, RequestStatus
+
+# SLA-02: working-hour budgets by priority, in minutes.
+BUDGET_MINUTES: dict[Priority, int] = {
+    Priority.HIGH: 8 * 60,
+    Priority.NORMAL: 24 * 60,
+    Priority.LOW: 48 * 60,
+}
+DEFAULT_INTERVALS: dict[int, list[tuple[time, time]]] = {
+    d: [(time(9, 0), time(18, 0))] for d in range(5)
+}
+MAX_HORIZON_DAYS = 3660
+
+
+@dataclass(frozen=True)
+class WorkingCalendar:
+    timezone: str = "Asia/Bishkek"
+    intervals: dict[int, list[tuple[time, time]]] = field(
+        default_factory=lambda: {k: list(v) for k, v in DEFAULT_INTERVALS.items()}
+    )
+    holidays: frozenset[date] = frozenset()
+
+    def _windows(self, start: datetime) -> Iterator[tuple[datetime, datetime]]:
+        """Working windows (UTC) that end after ``start``, clipped to start, in order."""
+        tz = ZoneInfo(self.timezone)
+        day = start.astimezone(tz).date()
+        for offset in range(MAX_HORIZON_DAYS):
+            current = day + timedelta(days=offset)
+            if current in self.holidays:
+                continue
+            for opens, closes in sorted(self.intervals.get(current.weekday(), [])):
+                w_start = datetime.combine(current, opens, tzinfo=tz).astimezone(UTC)
+                w_end = datetime.combine(current, closes, tzinfo=tz).astimezone(UTC)
+                if w_end <= start:
+                    continue
+                yield max(w_start, start), w_end
+
+    def add_working_minutes(self, start: datetime, minutes: int) -> datetime:
+        """The instant at which ``minutes`` of working time have elapsed since ``start``."""
+        if minutes <= 0:
+            return start
+        remaining = timedelta(minutes=minutes)
+        for w_start, w_end in self._windows(start):
+            available = w_end - w_start
+            if remaining <= available:
+                return w_start + remaining
+            remaining -= available
+        raise BusinessRuleError("The organization calendar has no working time", "NO_WORKING_TIME")
+
+    def working_minutes_between(self, start: datetime, end: datetime) -> int:
+        """Whole working minutes inside [start, end)."""
+        if end <= start:
+            return 0
+        total = timedelta()
+        for w_start, w_end in self._windows(start):
+            if w_start >= end:
+                break
+            total += min(w_end, end) - w_start
+        return int(total.total_seconds() // 60)
+
+
+def sla_window(
+    calendar: WorkingCalendar, start: datetime, budget_minutes: int
+) -> tuple[datetime, datetime]:
+    """(due_at, at_risk_at): AT_RISK starts when 25% of the budget remains (SLA-04)."""
+    due = calendar.add_working_minutes(start, budget_minutes)
+    at_risk = calendar.add_working_minutes(start, budget_minutes - budget_minutes // 4)
+    return due, at_risk
+
+
+def recalculated_window(
+    calendar: WorkingCalendar,
+    created_at: datetime,
+    now: datetime,
+    new_budget_minutes: int,
+) -> tuple[datetime, datetime]:
+    """SLA-05: remaining = new budget - working time already used; counted forward from now."""
+    used = calendar.working_minutes_between(created_at, now)
+    remaining = max(0, new_budget_minutes - used)
+    due = calendar.add_working_minutes(now, remaining)
+    at_risk = calendar.add_working_minutes(now, max(0, remaining - new_budget_minutes // 4))
+    return due, at_risk
+
+
+def sla_status(
+    *,
+    now: datetime,
+    status: RequestStatus,
+    due_at: datetime | None,
+    at_risk_at: datetime | None,
+    final_status: str | None,
+) -> str | None:
+    """ON_TRACK / AT_RISK / OVERDUE; a finished request keeps its recorded result."""
+    if final_status:
+        return final_status
+    if status == RequestStatus.CANCELED or due_at is None:
+        return None
+    if now > due_at:
+        return "OVERDUE"
+    if at_risk_at is not None and now >= at_risk_at:
+        return "AT_RISK"
+    return "ON_TRACK"
+
+
+async def load_calendar(db: AsyncSession, organization_id: uuid.UUID) -> WorkingCalendar:
+    tz = (
+        await db.execute(select(Organization.timezone).where(Organization.id == organization_id))
+    ).scalar_one()
+    rows = (
+        await db.execute(
+            select(OrganizationWorkingHours).where(
+                OrganizationWorkingHours.organization_id == organization_id
+            )
+        )
+    ).scalars()
+    intervals: dict[int, list[tuple[time, time]]] = {}
+    for row in rows:
+        intervals.setdefault(row.weekday, []).append((row.open_time, row.close_time))
+    holidays = frozenset(
+        (
+            await db.execute(
+                select(OrganizationHoliday.holiday_date).where(
+                    OrganizationHoliday.organization_id == organization_id
+                )
+            )
+        ).scalars()
+    )
+    if not intervals:  # nothing configured -> SLA-01 default
+        return WorkingCalendar(timezone=tz, holidays=holidays)
+    return WorkingCalendar(timezone=tz, intervals=intervals, holidays=holidays)
