@@ -3,31 +3,37 @@
 Honest status of unfinished or weak areas (DOC-04, SEC-09). This file is rewritten at the end of
 every phase; anything not listed as done in `docs/VERIFICATION.md` should be treated as unfinished.
 
-## Open requirements (as of phase 1)
+## Open requirements (as of phase 2)
 
-Phase 1 delivered infrastructure only (compose, health, logging, error format, tooling).
-The domain layer is still the legacy implementation and is known to violate many requirements;
-see the requirement-by-requirement audit that is maintained during development. Highlights:
+Phases 1-2 delivered infrastructure, the data model, authentication, organization isolation,
+audit and idempotency. The legacy business endpoints were **deleted** (their implementation was
+incorrect) and are rebuilt phase by phase; until then they do not exist:
 
 | Area | Status |
 | --- | --- |
-| Evidence file upload (COMM-05) | **Broken**: the migration creates `VARCHAR` where the model expects a PostgreSQL enum, so every upload returns an error. Fixed in the data-model phase. |
-| Authorization matrix, ownership checks (ROLE-03/04) | **Incomplete**: any role can trigger some status transitions; technicians see every organization request. |
-| Reports (REPORT-01..05) | **Placeholder data** in the dashboard endpoint; replaced in the reports phase. |
-| SLA pause/escalation/CLI (SLA-03..07) | Not implemented. |
-| Login rate limiting (SEC-03) | Not implemented. |
-| Live updates (API-06) | SSE endpoint only sends heartbeats; no events are published. |
+| Service requests, lifecycle, triage (REQ, LIFE) | API not rebuilt yet; tables and constraints exist. |
+| Assignments, availability, candidates (SCHED) | Database guarantees exist and are tested (no overlap, 30 min, one active visit); no endpoints yet. |
+| Estimates, inventory, materials (EST, INV) | Tables only. |
+| SLA, escalation, CLI (SLA) | Tables (`sla_events`) only; no calculation. |
+| Maintenance plans (PM) | Table + uniqueness (plan, event date) only. |
+| Notes, files, notifications (COMM) | Tables only; no upload/download endpoints. |
+| Reports, live updates (REPORT, API-06) | Not implemented (legacy placeholder endpoint removed). |
+| Org working hours/holidays, technician profiles/skills APIs (ORG-01/02, SCHED-01) | Tables only. |
+| Web screens | Legacy pages still call removed endpoints and will not work until the web phase. |
 | Android app (MOB-*) | Skeleton only; no offline sync, photos or conflict handling. |
-| `flutter build apk --debug` (MOB-10) | Not verified: the Android SDK/JDK are not installed on the development machine. |
-| Seed data (SEED-01..03) | Far below the required volume. |
+| `flutter build apk --debug` (MOB-10) | Not verified: Android SDK/JDK not installed on the development machine. |
+| Seed data (SEED-01..03) | Minimal demo set only (2 organizations, 6 users); required volumes come later. |
 
 ## Security / reliability risks (SEC-09)
 
-1. **No login rate limiting.** Reproduce: send 20 wrong passwords to `POST /api/v1/auth/login`; all
-   return 401, none 429. Status: open.
-2. **Uploaded-file cleanup.** A failed upload can leave an orphan file in the uploads volume.
-   Reproduce: upload any image (the DB insert fails, the file stays). Status: open until the file
-   module is rewritten.
-3. **Single-statement migration entrypoint.** `docker-entrypoint.sh` runs `alembic upgrade head`
-   in every backend container start; two replicas starting simultaneously can race. Status: the
-   compose setup runs a single backend service, so the risk is only relevant when scaling out.
+1. **`login_attempts` and expired `auth_sessions` rows are never pruned.** Impact: slow table
+   growth. Check: `SELECT count(*) FROM login_attempts;`. Status: open (maintenance job planned).
+2. **Throttling counts per e-mail and per IP only.** A distributed attacker using many IPs against
+   one e-mail is limited by the per-e-mail counter (which also locks the real user out for up to
+   15 minutes). Reproduce: 5 wrong passwords for one account → 429 for the correct password too.
+   Status: accepted trade-off.
+3. **File uploads** are not part of the rebuilt API yet; no orphan-file risk exists until the file
+   module is implemented (it must store bytes before inserting metadata and clean up on failure).
+4. **Migration at container start**: `docker-entrypoint.sh` runs `alembic upgrade head` in every
+   backend container start; two replicas starting simultaneously can race. Status: compose runs a
+   single backend service.

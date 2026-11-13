@@ -1,32 +1,38 @@
-# Product Decisions & Original Workflow Improvement
+# Product and technical decisions
 
-## 1. Original Workflow Improvement (WEB-09)
+Updated per phase. Sections marked **planned** are not implemented yet.
 
-### Smart Technician Dispatch Recommendation Engine
-- **User Problem**: In high-volume service organizations, dispatchers waste valuable minutes manually comparing technician work hours, cross-referencing category skill matrices, inspecting past vacation calendars, and calculating existing workload percentages.
-- **Workflow Improvement**: An automated Candidate Scoring and Pre-Validation Assistant embedded directly within the Dispatcher's Triage drawer.
-  1. Filters technicians who satisfy 100% of the service category's required skills.
-  2. Evaluates calendar availability on the target date, automatically excluding scheduled leaves.
-  3. Sorts candidates by lowest current weekly utilization percentage to prevent technician burnout and balance team load.
-  4. Pre-validates conflicts in real-time, giving dispatchers instant visual confidence before confirming an assignment.
-- **Verification**: Verified via test cases ensuring candidates with missing skills or overlapping assignments receive clear warning badges.
+## 1. Original workflow improvement (WEB-09) — planned
 
----
+Candidate-aware dispatch (skills, availability, workload and refusal reasons per technician in the
+assignment form). **Not implemented yet**; it is built together with the scheduling phase and this
+section will then describe behavior and verification.
 
-## 2. Technical & Product Trade-offs
+## 2. Identity, sessions and organizations (phase 2)
 
-1. **Trade-off 1: Optimistic vs. Pessimistic Concurrency for Inventory Deductions**
-   - *Choice*: Pessimistic row-level locking (`SELECT ... FOR UPDATE`) combined with client-generated idempotent UUID tokens (`client_command_id`).
-   - *Alternative*: Optimistic concurrency version numbers.
-   - *Rationale*: Field technicians working in environments with spotty network connections might submit identical retry requests. Pessimistic locking combined with persistent command UUIDs guarantees zero double-spend without forcing client-side retry loops.
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Roles | `CUSTOMER`, `DISPATCHER`, `ORG_ADMIN`, `TECHNICIAN`, stored on `organization_memberships` (one per user per organization). No global administrator exists (ORG-04). | Roles are meaningful only inside an organization (ROLE-01/02). |
+| Organization context | Every protected request must carry `X-Organization-Id`; the single dependency `get_org_context` validates token → live session → active user → active membership → active organization. There is no implicit "default organization". | Explicit switching (AUTH-03); no cache of a previous organization can leak. |
+| Foreign resources | Inside a valid organization context, an id that belongs to another organization (or to another customer) answers **404**, identical to a non-existent id. Claiming an organization you are not a member of answers **403** `NOT_A_MEMBER`. | 404 hides existence of foreign data (SEC-01); 403 for the header is safe because the caller already knows the id they sent. |
+| Sessions | Short-lived JWT access token (15 min) bound to a row in `auth_sessions`; validity is re-checked in the database on every request. Opaque refresh token (14 days) stored as SHA-256 hash and rotated on each use; reuse of a rotated token revokes the session. | Logout, user disabling and theft detection take effect immediately (AUTH-02, ROLE-05). |
+| Passwords | argon2id (`argon2-cffi` defaults), transparent rehash on login. Unknown e-mails are verified against a dummy hash. | Modern password hashing, no account enumeration by timing/message. |
+| Login throttling | Failures are rows in `login_attempts` (per e-mail and per IP, 15-minute window, reset by a successful login). 5 failures per e-mail / 30 per IP → `429` with `Retry-After`. | State in PostgreSQL works with any number of API workers (SEC-03, SEC-07). Trade-off: one extra query per login. |
+| Disabling an account | `disable_user` sets `users.is_active=false`, revokes all sessions and writes audit events; available as `python -m app.cli disable-user <email>`. Org administrators deactivate **memberships** through the API (an account may belong to other organizations). | There is no global admin who could disable accounts via HTTP. |
+| Last administrator | The API refuses to demote/deactivate the last active `ORG_ADMIN` (409 `LAST_ADMIN`). | Prevents locking an organization out. |
+| Audit | `record_audit` only adds the event to the caller's session, so it commits or rolls back with the change. A trigger rejects `UPDATE`/`DELETE` on `audit_events`. Values under keys such as `password`/`token`/`secret`/`authorization` are redacted. `organization_id` has no FK so soft-deleting an organization never destroys its trail. | ORG-05, LIFE-08, AUTH-05. |
+| Idempotency | `idempotency_keys(organization_id, actor_id, scope, key)` is unique; the key row, the command's effects and the stored response are written in **one transaction**. Same key + payload → stored response (header `Idempotent-Replayed: true`); same key + different payload → 409 `IDEMPOTENCY_KEY_REUSED`; concurrent duplicates serialize on the unique index; a failed command rolls the key back. | API-03/04; survives restarts and multiple workers. Currently exposed on `POST /properties`; reused by later phases. |
+| Data model integrity | Every tenant table has `organization_id NOT NULL` + index and `UNIQUE(organization_id, id)`; relations between tenant tables are composite foreign keys `(organization_id, x_id) → parent(organization_id, id)`; memberships back customer/technician/recipient references. | Cross-organization links are impossible at the database level (DATA-05). |
+| Soft deletion | `is_active` / `deleted_at` flags; all foreign keys are `RESTRICT`; nothing cascades. | DATA-06. |
+| Money / time | `BIGINT` tyiyn and `currency='KGS'` (checked); all instants `timestamptz`; assignments additionally store the IANA timezone. | DATA-03/04. |
+| Enums | Stored as `VARCHAR` + `CHECK` (not PostgreSQL enum types). | Adding a value is a plain constraint migration; avoids the enum/ORM drift that broke the legacy schema. |
+| E-mail validation | Pydantic `EmailStr`; reserved TLDs such as `.test` are rejected, so demo accounts use `example.com`. | Found while verifying the seed. |
 
-2. **Trade-off 2: Integer Tyiyn vs. Decimal Storage for Currency**
-   - *Choice*: Storing all monetary amounts in integer tyiyn (1 KGS = 100 tyiyn).
-   - *Alternative*: Using `NUMERIC(12, 2)` or floating point.
-   - *Rationale*: Eliminates floating point inaccuracies and simplifies JSON serialization across Python, TypeScript, and Dart.
+## 3. Trade-offs recorded so far
 
-3. **Trade-off 3: Server-side SLA Calendar Computation vs. Continuous Background Workers**
-   - *Choice*: Dynamic SLA deadline calculation upon ticket creation and priority changes, backed by an on-demand audit and escalation scanner (`/reports/dashboard` and CLI check).
-   - *Alternative*: Continuous 1-second polling background daemon.
-   - *Rationale*: Eliminates unnecessary CPU consumption while guaranteeing deterministic, reproducible SLA deadline timestamps according to exact organization working hours and holiday lists.
-
+1. **DB-backed sessions vs. stateless JWT** — one indexed lookup per request in exchange for instant
+   revocation.
+2. **Composite foreign keys everywhere** — more verbose models/migrations in exchange for
+   database-enforced tenant isolation that application bugs cannot bypass.
+3. **Throttling in PostgreSQL** — no Redis dependency and multi-worker correct, but it is a
+   (cheap) write per login attempt and rows are not yet pruned (see `KNOWN_LIMITATIONS.md`).

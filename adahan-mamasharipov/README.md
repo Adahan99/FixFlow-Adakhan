@@ -43,17 +43,18 @@ FixFlow is a comprehensive field service management and facility maintenance pla
 
 ---
 
-## 3. Demonstration Accounts (Seed Data)
+## 3. Demonstration Accounts (demo-only seed data)
 
-All demo accounts use password: `Password123!`
+Password for all demo accounts: `Demo-Pass-123!` (disposable, demo-only).
 
-| Role | Email | Organization | Notes |
-| :--- | :--- | :--- | :--- |
-| **Administrator** | `admin@fixflow.com` | Apex Facility Services | Full org admin, staff, inventory, SLA reports |
-| **Dispatcher** | `dispatcher@fixflow.com` | Apex Facility Services | Triage, schedule visits, manage estimates |
-| **Customer** | `customer@fixflow.com` | Apex Facility Services | Submit requests, approve estimates, reviews |
-| **Technician** | `tech@fixflow.com` | Apex Facility Services | Mobile app, accept tasks, write-off materials |
-| **Cross-Org User** | `cross@fixflow.com` | Apex & Prime Tech | Customer in Apex, Dispatcher in Prime Tech |
+| Role | Email | Organization |
+| :--- | :--- | :--- |
+| Administrator | `admin@apex.example.com` | Apex Facility Services |
+| Dispatcher | `dispatcher@apex.example.com` | Apex Facility Services |
+| Customer | `customer@apex.example.com` | Apex Facility Services |
+| Technician | `tech@apex.example.com` | Apex Facility Services |
+| Administrator | `admin@prime.example.com` | Prime Tech Maintenance |
+| Cross-org user | `cross@example.com` | Customer in Apex, Dispatcher in Prime Tech |
 
 ---
 
