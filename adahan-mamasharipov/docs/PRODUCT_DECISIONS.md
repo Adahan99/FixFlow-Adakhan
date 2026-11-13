@@ -75,7 +75,27 @@ section will then describe behavior and verification.
 | Android API URL | Chosen at build time with `--dart-define=API_BASE_URL` (default `http://10.0.2.2:8000/api/v1`). | MOB-09; no hidden runtime setting without UI. |
 | Unused configuration | `DEFAULT_TIMEZONE`, `API_V1_PREFIX` and `ALLOWED_IMAGE_TYPES` settings were read by nothing and were removed (the organization timezone is stored per organization; image types are enforced by decoding in `services/files.py`). `psycopg` is a test-only dependency (database reset in `tests/conftest.py`). | No configuration that silently has no effect. |
 
-## 6. Trade-offs recorded so far
+## 6. Estimates, inventory, notes, notifications, live (phase 5)
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Estimate versions | At most one DRAFT and one *current* version (AWAITING_APPROVAL / APPROVED / REJECTED) per request, enforced by partial unique indexes. Drafts are editable; submit makes a version immutable and supersedes the previous current one (`supersedes_id`). | EST-02, EST-06: an approval never carries over to another version. |
+| Who sees drafts | Staff only; customers and technicians never see DRAFT estimates (list, detail, timeline, live events). | A draft is not an offer. |
+| Rounding | Labor = minutes x hourly rate / 60, rounded half up in whole tyiyn: `(minutes * rate + 30) // 60`. Lines are exact integer products. | DATA-04, deterministic. |
+| Decision race | Request row locked `FOR UPDATE`, then `UPDATE estimates ... WHERE status = 'AWAITING_APPROVAL'`; the loser gets 409 `ESTIMATE_NOT_AWAITING_APPROVAL`. Optional `Idempotency-Key`. | EST-03, API-03. |
+| Start block | `ACCEPTED -> IN_PROGRESS` answers 409 `ESTIMATE_NOT_APPROVED` while the current version is AWAITING_APPROVAL or REJECTED. A rejected version must be replaced (new version) or withdrawn (`POST /estimates/{id}/withdraw`, becomes SUPERSEDED). Without any submitted estimate work may start. | EST-04, strictest reading. |
+| SLA pause | Submitting pauses the SLA clock (`sla_paused_at` + PAUSED event); a decision or withdrawal resumes it with the remaining working time measured at the pause instant. A priority change during or after a pause excludes paused working time. A paused request is never escalated. | SLA-03, SLA-05. |
+| Estimates allowed when | Request TRIAGED, SCHEDULED, ACCEPTED, IN_PROGRESS, BLOCKED or REOPENED; never on SUBMITTED, COMPLETED, CLOSED, CANCELED. | Estimates belong to triaged, unfinished work. |
+| Stock usage | Only the technician of the request's IN_PROGRESS assignment; request and assignment rows locked `FOR SHARE`, then `UPDATE ... WHERE quantity >= :q RETURNING price`, then insert with `ON CONFLICT (organization_id, client_command_id) DO NOTHING`; a lost insert race rolls the decrement back. | INV-03..05, E2E-06. |
+| Stock editing | Quantity is never edited directly: opening balance and restocks go through the adjustment ledger; usage through material usage rows. Inventory is managed by ORG_ADMIN; dispatchers and technicians can read it. | INV-01/02. |
+| Notes | `client_command_id` is mandatory for API notes (system notes from lifecycle actions have none). Repeat → original (200), different payload or another author → 409. Customers write/read PUBLIC only; notes on CLOSED/CANCELED requests are refused (409 `REQUEST_CLOSED`); a technician who lost the task gets 404, so a stale offline note is never published. | COMM-01/02, API-04, MOB-06/07. |
+| Note attachments | `kind=NOTE_ATTACHMENT` + `note_id`, only by the note author; attachments of INTERNAL notes are hidden from customers everywhere. | COMM-02. |
+| Image storage | Bytes are validated (verify + full decode, ≤ 8000 px side, ≤ 40 MP), re-encoded without EXIF/metadata, written to a temp file and atomically renamed **before** the row is inserted; on any DB failure the file is deleted. The prompt suggested inserting before the rename; writing first was kept because a crash can then only leave an unreferenced file, never a row without a file. `sha256` is the digest of the uploaded bytes and identifies retries. | COMM-05/06, SEC-04. |
+| Notifications | Created in the transaction of the event; read/list/mark endpoints only ever touch the caller's own rows in the active organization. Escalation notifications use a unique `dedupe_key`. | COMM-03/04, SLA-06. |
+| Live updates | PostgreSQL triggers emit `pg_notify` for every insert/update on request-related tables, delivered only after COMMIT to every worker. Each worker has one LISTEN connection and filters each event per viewer against the database. Payloads contain ids only; clients re-read via REST. SSE needs the auth headers, so browsers must read it with `fetch`, not `EventSource`. | API-06, SEC-07. |
+| Feedback | One rating (1-5) + optional comment from the request's customer, only on CLOSED requests, unique per request. | WEB-02. |
+
+## 7. Trade-offs recorded so far
 
 1. **DB-backed sessions vs. stateless JWT** — one indexed lookup per request in exchange for instant
    revocation.
@@ -83,3 +103,7 @@ section will then describe behavior and verification.
    database-enforced tenant isolation that application bugs cannot bypass.
 3. **Throttling in PostgreSQL** — no Redis dependency and multi-worker correct, but it is a
    (cheap) write per login attempt and rows are not yet pruned (see `KNOWN_LIMITATIONS.md`).
+4. **Triggers for live events** — every write on request tables pays a `pg_notify`, but no
+   code path can forget to publish, and delivery is tied to COMMIT across workers.
+5. **SSE instead of WebSocket** — one-way and plain HTTP (works through the same auth headers and
+   proxies), at the cost of `fetch`-based reading in the browser.

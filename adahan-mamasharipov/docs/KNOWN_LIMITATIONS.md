@@ -7,23 +7,23 @@ every phase; anything not listed as done in `docs/VERIFICATION.md` should be tre
 
 Done and tested: organization settings, working hours, holidays, skills, categories, properties,
 equipment, request creation/list/detail/triage, the lifecycle state machine, image upload/download,
-SLA deadlines, technician profiles, availability, assignments, candidates and the technician timeline. Still open:
+SLA deadlines, technician profiles, availability, assignments, candidates, the technician timeline,
+estimates with versions/approval and SLA pause, inventory and material usage, notes, note
+attachments, notifications, SLA escalation command, feedback, the request timeline and the SSE
+live stream. Still open:
 
 | Area | Status |
 | --- | --- |
 | Scheduling edge cases | A visit cannot span midnight or the gap between two availability intervals of one day (by design). Reschedule after the technician accepted requires unassigning first. Organization holidays are not applied to technician availability (only to SLA time). |
 | Technician self-service | Technicians cannot view or edit their own availability/time off through the API (staff manage it). |
-| Estimates, approval, SLA pause (EST, SLA-03) | Tables only; the start-blocking rule (EST-04) is implemented and tested against hand-made rows. |
-| Inventory and material usage (INV) | Tables only. The completion check does not verify materials beyond the explicit `materials_confirmed` flag (see PRODUCT_DECISIONS). |
-| SLA escalation job/CLI and overdue queue (SLA-06/07) | Not implemented. |
+| Materials vs. completion (LIFE-05) | Usage is recorded atomically, but completion still relies on the technician's explicit `materials_confirmed` flag; there is no automatic comparison with estimate lines. |
 | Maintenance plans (PM) | Table + uniqueness only; equipment page does not yet show the next planned service (ASSET-05). |
-| Notes API, notification read/list API (COMM-01..04), timeline (COMM-07) | Notes/notifications are written by lifecycle actions, but there are no endpoints to post notes or list/read notifications; request details already include notes, history and files. |
-| Reports, live updates (REPORT, API-06) | Not implemented. |
-| Feedback / ratings (WEB-02) | Table only. |
+| Reports (REPORT-*) | Not implemented. |
+| Live stream (API-06) | Events carry ids only; a client that was disconnected must re-read state (no replay of missed events). A slow client whose 256-event buffer fills silently misses events and must resync. Each worker holds one extra PostgreSQL connection for LISTEN. Not yet consumed by the web or Android clients. |
+| SLA escalation scheduling (SLA-06/07) | `python -m app.cli escalate-overdue` must be run by an operator or an OS scheduler; nothing runs it periodically inside compose. |
 | Changing working hours or holidays | Existing requests keep the deadline computed at creation. |
 | Web screens (WEB-*) | After the cleanup every page calls existing endpoints only, but the web is still minimal: no protected layout or role navigation, no request detail page, no organization switcher after login, no notifications, dashboards or charts. Inventory and maintenance-plan tabs were removed until their API exists. |
 | Android app (MOB-*) | Login and the assigned task list (with a cached copy for reading offline) work against the real API. No task detail, status actions, notes, photos, offline outbox delivery or conflict handling yet; `core/sync_queue.dart` is an unused outbox draft kept pending a decision. |
-| Phase 5 scope | Estimates, inventory/material usage, notes, notification and SSE endpoints are **not implemented** in the code (only tables exist), although earlier planning listed them as done. |
 | `flutter build apk --debug` (MOB-10) | Not verified: Android SDK/JDK not installed on the development machine. |
 | Seed data (SEED-01..03) | Minimal demo set only; required volumes come later. |
 

@@ -172,5 +172,28 @@ file=<binary>; kind=COMPLETION_PHOTO; client_command_id=0f8c2b8e-6c0a-4b8e-9d4b-
 The first delivery returns `201 Created`; a repeated delivery with the same ID returns `200 OK`
 with the same file instead of storing a second copy.
 
-Not available yet: notes, estimates, inventory, maintenance plans, notifications, reports and the
-live-update stream (see `docs/KNOWN_LIMITATIONS.md`).
+Notes use the same rule with a mandatory id: `POST /api/v1/requests/{id}/notes`
+`{"client_command_id": "...", "visibility": "PUBLIC", "body": "..."}` returns `201` once and `200`
+with the same note on every repeat; the same id with another body answers `409
+IDEMPOTENCY_KEY_REUSED`. Material usage behaves identically.
+
+## 5. Estimates, inventory, notes, notifications, live
+
+| Endpoint | Who | Notes |
+| --- | --- | --- |
+| `GET/POST /requests/{id}/estimates`, `GET/PUT /estimates/{id}` | staff (customers/technicians read non-drafts) | `{"labor_minutes", "labor_rate_per_hour_tyiyn", "lines": [{"description", "quantity", "unit_price_tyiyn", "inventory_item_id?"}]}` |
+| `POST /estimates/{id}/submit` / `withdraw` | staff | submit supersedes the current version; withdraw needs `reason` |
+| `POST /estimates/{id}/decision` | request's customer | `{"decision": "APPROVE"\|"REJECT", "reason"}`; concurrent second decision → 409 |
+| `GET/POST /inventory`, `PATCH /inventory/{id}`, `POST /inventory/{id}/restock`, `GET /inventory/{id}/adjustments`, `GET /inventory/low-stock` | admin writes; staff and technicians read | restock `{"quantity", "reason"}` |
+| `POST/GET /requests/{id}/materials` | assigned technician on IN_PROGRESS | `{"client_command_id", "inventory_item_id", "quantity"}`; 409 `INSUFFICIENT_STOCK` changes nothing |
+| `POST/GET /requests/{id}/notes` | customer (public), staff, assigned technician | see above |
+| `POST /requests/{id}/files` with `kind=NOTE_ATTACHMENT` and `note_id` | note author | |
+| `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | own notifications only | |
+| `POST /requests/{id}/feedback` | customer of a CLOSED request, once | `{"rating": 1..5, "comment"}` |
+| `GET /requests/{id}/timeline` | anyone who can see the request | merged, role-filtered history |
+| `GET /stream` | any member | SSE: `event: change` with `{"entity", "op", "id", "request_id"}`; re-read state after reconnect |
+
+SLA escalation (SLA-07): `docker compose exec backend python -m app.cli escalate-overdue`
+(optionally `--as-of 2026-11-20T09:00:00+06:00`); re-running never duplicates escalations.
+
+Not available yet: maintenance plans and reports (see `docs/KNOWN_LIMITATIONS.md`).
