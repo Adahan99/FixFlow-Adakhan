@@ -181,6 +181,7 @@ async def apply_transition(
     summary: str | None = None,
     materials_confirmed: bool = False,
     internal: bool = False,
+    commit: bool = True,
 ) -> ServiceRequest:
     request = await get_visible_request(db, ctx, request_id)
     if request is None:
@@ -447,7 +448,8 @@ async def apply_transition(
         after={"status": to_status.value, "action": rule.action, "reason": note_text or None},
         ip_address=ctx.ip,
     )
-    await db.commit()
+    if commit:  # callers composing a larger transaction (assignment creation) pass False
+        await db.commit()
     return (
         await db.execute(
             select(ServiceRequest)

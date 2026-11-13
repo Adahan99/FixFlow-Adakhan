@@ -1,6 +1,15 @@
 from fastapi import APIRouter
 
-from app.api.v1 import auth, catalog, files, health, organizations, requests
+from app.api.v1 import (
+    assignments,
+    auth,
+    catalog,
+    files,
+    health,
+    organizations,
+    requests,
+    technicians,
+)
 
 api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(health.router)
@@ -9,3 +18,5 @@ api_v1_router.include_router(organizations.router)
 api_v1_router.include_router(catalog.router)
 api_v1_router.include_router(requests.router)
 api_v1_router.include_router(files.router)
+api_v1_router.include_router(technicians.router)
+api_v1_router.include_router(assignments.router)
