@@ -40,3 +40,12 @@ live stream. Still open:
 4. **Migration at container start**: `docker-entrypoint.sh` runs `alembic upgrade head` in every
    backend container start; two replicas starting simultaneously can race. Status: compose runs a
    single backend service.
+
+## Phase 6
+
+- **Scheduled jobs are CLI-only.** `sla-escalate` and `generate-maintenance` must be run by an
+  external scheduler (cron / compose job); the API process does not run them itself.
+- **Rework SLA is not tracked** after a request is REOPENED (see PRODUCT_DECISIONS.md).
+- **Utilization** ignores travel time; a visit spanning midnight is clipped to the period but
+  not split per day.
+- `/reports/daily` is limited to 90 days; other report periods to 366 days.

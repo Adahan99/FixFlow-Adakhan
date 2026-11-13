@@ -193,7 +193,27 @@ IDEMPOTENCY_KEY_REUSED`. Material usage behaves identically.
 | `GET /requests/{id}/timeline` | anyone who can see the request | merged, role-filtered history |
 | `GET /stream` | any member | SSE: `event: change` with `{"entity", "op", "id", "request_id"}`; re-read state after reconnect |
 
-SLA escalation (SLA-07): `docker compose exec backend python -m app.cli escalate-overdue`
-(optionally `--as-of 2026-11-20T09:00:00+06:00`); re-running never duplicates escalations.
+SLA escalation (SLA-06/07): `docker compose exec backend python -m app.cli sla-escalate`
+(optionally `--as-of 2026-11-20T09:00:00+06:00`; `escalate-overdue` is an alias); re-running or
+running concurrently never duplicates an escalation (unique `dedupe_key`, `ON CONFLICT DO NOTHING`).
 
-Not available yet: maintenance plans and reports (see `docs/KNOWN_LIMITATIONS.md`).
+## 6. SLA, maintenance, reports (staff = DISPATCHER / ORG_ADMIN)
+
+| Endpoint | Who | Notes |
+| --- | --- | --- |
+| request `sla` object | by visibility | `status` ON_TRACK / AT_RISK / OVERDUE / PAUSED / MET / BREACHED, `due_at`, `at_risk_at`, `remaining_minutes` (working minutes, negative = late), `budget_minutes`, `paused`, `escalated_at`; `GET /requests?sla=<status>` filters in SQL |
+| `GET /requests/overdue` | staff | running, unpaused requests past due, latest (oldest `due_at`) first, paginated |
+| `GET/POST /maintenance-plans`, `GET/PATCH/DELETE /maintenance-plans/{id}` | staff | ACTIVE equipment only; WEEKLY/MONTHLY; detail has `next_occurrence`, `last_generated`, `history`; DELETE only without generated requests (else 409 `PLAN_HAS_HISTORY`, disable instead) |
+| `POST /maintenance-plans/generate?as_of=YYYY-MM-DD` | staff | same generator as the CLI, this organization only |
+| `GET /reports/summary` | staff | counts by status (created in period), `open_now`, `overdue_now`, `upcoming_visits` (next 7 days), `completions` |
+| `GET /reports/daily?days=14` | staff | new vs completed per local day, zero-filled; optional `date_to` |
+| `GET /reports/distribution?by=priority\|category` | staff | |
+| `GET /reports/utilization` | staff | per active technician + total: `scheduled_minutes`, `available_minutes`, `utilization_percent`; `method` describes the formula |
+| `GET /reports/financials` | staff | approved estimates and used-materials cost in tyiyn (not revenue) |
+| `GET /audit` | ORG_ADMIN | `action`, `entity_type`, `actor_id`, `date_from`, `date_to`, pagination |
+
+Report filters: `date_from`, `date_to` (local dates in the organization timezone, inclusive,
+default last 30 days, max 366), `category_id`, `technician_id` (technician profile id).
+
+Maintenance generation: `docker compose exec backend python -m app.cli generate-maintenance
+--as-of 2026-11-30` creates every due occurrence up to the date; safe to re-run.

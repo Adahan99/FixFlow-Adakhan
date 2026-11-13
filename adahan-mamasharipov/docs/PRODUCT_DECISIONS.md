@@ -107,3 +107,13 @@ section will then describe behavior and verification.
    code path can forget to publish, and delivery is tied to COMMIT across workers.
 5. **SSE instead of WebSocket** — one-way and plain HTTP (works through the same auth headers and
    proxies), at the cost of `fetch`-based reading in the browser.
+
+## Phase 6: SLA events, escalation, maintenance, reports
+
+| Topic | Decision | Source |
+| --- | --- | --- |
+| SLA events | `sla_events` rows (STARTED, PAUSED, RESUMED, PRIORITY_CHANGED, COMPLETED, ESCALATED) are written in the transaction of their trigger and store a snapshot `due_at` / `sla_status` after the change. | SLA-02, SLA-04 |
+| REOPENED rule | Reopening a COMPLETED request keeps the frozen result (MET/BREACHED): the SLA clock is not restarted, the request is not escalated again, and rework is tracked through the normal lifecycle only. Rationale: the SLA measures time to first completion; a customer's rework request must not retroactively turn a met SLA into a breach. | SLA-05 |
+| Overdue / escalation | Overdue = running (no final result), not paused, not COMPLETED/CLOSED/CANCELED, `now > due_at`. One SLA_OVERDUE notification per staff member per request, enforced by a unique `dedupe_key`. | SLA-06/07 |
+| Maintenance dates | WEEKLY = first date + 7k days. MONTHLY keeps the first date's day of month; on shorter months it falls on the last day (31 Jan -> 28/29 Feb -> 31 Mar). Generated requests start SUBMITTED, owned by the plan creator, with the plan's priority; their SLA starts at generation. | PM-01..05 |
+| Reports | Periods are local dates in the organization timezone. Utilization = scheduled minutes (non-declined, non-canceled visits clipped to the period) / available minutes (weekly availability minus time off) of active technicians; 0% when nothing is available. Financials are approved estimates (by decision date) and cost of materials used, never "revenue". | REPORT-01..06 |
