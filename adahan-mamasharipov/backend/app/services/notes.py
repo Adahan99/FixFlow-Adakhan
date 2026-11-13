@@ -20,7 +20,7 @@ from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.models import EvidenceFile, WorkNote
 from app.models.enums import NoteVisibility, RequestStatus, Role
 from app.services.audit import record_audit
-from app.services.visibility import get_visible_request
+from app.services.visibility import Scope, get_visible_request
 
 CLOSED_STATUSES = (RequestStatus.CLOSED, RequestStatus.CANCELED)
 
@@ -31,7 +31,7 @@ class NoteResult:
     created: bool
 
 
-def visible_notes_stmt(ctx: OrgContext, request_id: uuid.UUID) -> Select:
+def visible_notes_stmt(ctx: Scope, request_id: uuid.UUID) -> Select:
     stmt = select(WorkNote).where(
         WorkNote.organization_id == ctx.organization_id,
         WorkNote.service_request_id == request_id,
@@ -41,7 +41,7 @@ def visible_notes_stmt(ctx: OrgContext, request_id: uuid.UUID) -> Select:
     return stmt
 
 
-def visible_files_stmt(ctx: OrgContext, request_id: uuid.UUID | None = None) -> Select:
+def visible_files_stmt(ctx: Scope, request_id: uuid.UUID | None = None) -> Select:
     """Evidence files the caller may see; request visibility is checked by the caller."""
     stmt = select(EvidenceFile).where(EvidenceFile.organization_id == ctx.organization_id)
     if request_id is not None:
