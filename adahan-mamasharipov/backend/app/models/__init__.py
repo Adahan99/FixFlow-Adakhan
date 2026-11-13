@@ -1,55 +1,77 @@
+"""Importing this package registers every table on ``Base.metadata`` (needed by Alembic)."""
+
 from app.core.database import Base
-from app.models.assignment import Assignment, AssignmentStatusEnum
-from app.models.audit import AuditEvent
-from app.models.base import UUIDAuditMixin
-from app.models.category import ServiceCategory
-from app.models.estimate import Estimate, EstimateLine, EstimateStatusEnum
-from app.models.feedback import Feedback
-from app.models.file import EvidenceFile, FileTypeEnum
-from app.models.inventory import InventoryItem, MaterialUsage
-from app.models.maintenance import MaintenancePlan, RecurrenceEnum
-from app.models.note import NoteVisibilityEnum, WorkNote
-from app.models.notification import Notification, NotificationTypeEnum
-from app.models.organization import Organization, OrganizationMembership, RoleEnum
-from app.models.property_asset import Asset, AssetServiceHistory, AssetStatusEnum, Property
-from app.models.request import RequestPriorityEnum, RequestStatusEnum, ServiceRequest, SLAStatusEnum
-from app.models.technician import TechnicianAvailability, TechnicianProfile, TechnicianSkill
-from app.models.user import User
+from app.models.catalog import (
+    Asset,
+    AssetServiceHistory,
+    CategoryRequiredSkill,
+    Property,
+    PropertyCustomer,
+    ServiceCategory,
+    Skill,
+    TechnicianAvailability,
+    TechnicianProfile,
+    TechnicianSkill,
+    TechnicianTimeOff,
+)
+from app.models.comms import AuditEvent, EvidenceFile, IdempotencyKey, Notification, WorkNote
+from app.models.enums import Role
+from app.models.identity import AuthSession, LoginAttempt, User
+from app.models.operations import (
+    Assignment,
+    Estimate,
+    EstimateLine,
+    Feedback,
+    InventoryAdjustment,
+    InventoryItem,
+    MaintenancePlan,
+    MaterialUsage,
+    RequestStatusHistory,
+    ServiceRequest,
+    SlaEvent,
+)
+from app.models.organization import (
+    Organization,
+    OrganizationHoliday,
+    OrganizationMembership,
+    OrganizationWorkingHours,
+)
 
 __all__ = [
-    "Base",
-    "UUIDAuditMixin",
-    "User",
-    "Organization",
-    "OrganizationMembership",
-    "RoleEnum",
-    "TechnicianProfile",
-    "TechnicianSkill",
-    "TechnicianAvailability",
-    "Property",
     "Asset",
     "AssetServiceHistory",
-    "AssetStatusEnum",
-    "ServiceCategory",
-    "ServiceRequest",
-    "RequestPriorityEnum",
-    "RequestStatusEnum",
-    "SLAStatusEnum",
     "Assignment",
-    "AssignmentStatusEnum",
+    "AuditEvent",
+    "AuthSession",
+    "Base",
+    "CategoryRequiredSkill",
     "Estimate",
     "EstimateLine",
-    "EstimateStatusEnum",
-    "InventoryItem",
-    "MaterialUsage",
-    "MaintenancePlan",
-    "RecurrenceEnum",
-    "WorkNote",
-    "NoteVisibilityEnum",
     "EvidenceFile",
-    "FileTypeEnum",
-    "Notification",
-    "NotificationTypeEnum",
     "Feedback",
-    "AuditEvent",
+    "IdempotencyKey",
+    "InventoryAdjustment",
+    "InventoryItem",
+    "LoginAttempt",
+    "MaintenancePlan",
+    "MaterialUsage",
+    "Notification",
+    "Organization",
+    "OrganizationHoliday",
+    "OrganizationMembership",
+    "OrganizationWorkingHours",
+    "Property",
+    "PropertyCustomer",
+    "RequestStatusHistory",
+    "Role",
+    "ServiceCategory",
+    "ServiceRequest",
+    "Skill",
+    "SlaEvent",
+    "TechnicianAvailability",
+    "TechnicianProfile",
+    "TechnicianSkill",
+    "TechnicianTimeOff",
+    "User",
+    "WorkNote",
 ]

@@ -1,51 +1,41 @@
 import uuid
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, EmailStr, Field
+
+from app.models.enums import Role
+from app.schemas.common import ORMModel
 
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(min_length=1, max_length=256)
 
 
-class Token(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    active_organization_id: uuid.UUID | None = None
-    role: str | None = None
+class RefreshRequest(BaseModel):
+    refresh_token: str = Field(min_length=10, max_length=256)
 
 
-class TokenPayload(BaseModel):
-    sub: str
-    org_id: str | None = None
-    role: str | None = None
-    exp: int | None = None
-
-
-class SwitchOrgRequest(BaseModel):
-    organization_id: uuid.UUID
-
-
-class UserResponse(BaseModel):
+class UserOut(ORMModel):
     id: uuid.UUID
     email: str
     full_name: str
-    is_active: bool
-
-    model_config = ConfigDict(from_attributes=True)
 
 
-class MembershipInfo(BaseModel):
+class MembershipOut(BaseModel):
+    membership_id: uuid.UUID
     organization_id: uuid.UUID
     organization_name: str
-    role: str
-    is_active: bool
-
-    model_config = ConfigDict(from_attributes=True)
+    timezone: str
+    role: Role
 
 
-class CurrentUserWithMemberships(BaseModel):
-    user: UserResponse
-    active_organization_id: uuid.UUID | None
-    active_role: str | None
-    memberships: list[MembershipInfo]
+class MeResponse(BaseModel):
+    user: UserOut
+    memberships: list[MembershipOut]
+
+
+class TokenResponse(MeResponse):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int
