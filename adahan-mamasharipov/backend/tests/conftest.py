@@ -93,3 +93,10 @@ async def world(client):
     from tests.factories import build_world
 
     return await build_world(client)
+
+
+@pytest.fixture
+async def sched(client):
+    from tests.factories import build_sched
+
+    return await build_sched(client)

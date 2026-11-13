@@ -339,3 +339,116 @@ async def build_world(client: AsyncClient, name: str = "World") -> World:
         property_id=prop,
         category_id=category,
     )
+
+
+# ------------------------------------------------------------------ scheduling helpers -----
+from datetime import time as _time  # noqa: E402
+from zoneinfo import ZoneInfo  # noqa: E402
+
+from app.models import (  # noqa: E402
+    CategoryRequiredSkill,
+    Skill,
+    TechnicianAvailability,
+    TechnicianSkill,
+    TechnicianTimeOff,
+)
+
+BISHKEK = ZoneInfo("Asia/Bishkek")
+
+
+def local_dt(weekday: int, hour: int, minute: int = 0, week: int = 2) -> datetime:
+    """A future Bishkek-local instant (UTC): ``weekday`` 0=Mon of the week ``week`` weeks ahead."""
+    today = datetime.now(UTC).astimezone(BISHKEK).date()
+    monday = today + timedelta(days=(7 - today.weekday()) % 7 or 7) + timedelta(weeks=week - 1)
+    day = monday + timedelta(days=weekday)
+    return datetime.combine(day, _time(hour, minute), tzinfo=BISHKEK).astimezone(UTC)
+
+
+async def make_skill(org_id: uuid.UUID, name: str) -> uuid.UUID:
+    async with AsyncSessionLocal() as db:
+        skill = Skill(id=uuid.uuid4(), organization_id=org_id, name=name)
+        db.add(skill)
+        await db.commit()
+        return skill.id
+
+
+async def link_category_skill(
+    org_id: uuid.UUID, category_id: uuid.UUID, skill_id: uuid.UUID
+) -> None:
+    async with AsyncSessionLocal() as db:
+        db.add(
+            CategoryRequiredSkill(
+                organization_id=org_id, category_id=category_id, skill_id=skill_id
+            )
+        )
+        await db.commit()
+
+
+async def give_skill(org_id: uuid.UUID, profile_id: uuid.UUID, skill_id: uuid.UUID) -> None:
+    async with AsyncSessionLocal() as db:
+        db.add(
+            TechnicianSkill(
+                organization_id=org_id, technician_profile_id=profile_id, skill_id=skill_id
+            )
+        )
+        await db.commit()
+
+
+async def set_weekly(
+    org_id: uuid.UUID, profile_id: uuid.UUID, days=range(5), start=(9, 0), end=(18, 0)
+) -> None:
+    async with AsyncSessionLocal() as db:
+        for d in days:
+            db.add(
+                TechnicianAvailability(
+                    organization_id=org_id,
+                    technician_profile_id=profile_id,
+                    weekday=d,
+                    start_time=_time(*start),
+                    end_time=_time(*end),
+                )
+            )
+        await db.commit()
+
+
+async def add_time_off(
+    org_id: uuid.UUID, profile_id: uuid.UUID, start: datetime, end: datetime
+) -> None:
+    async with AsyncSessionLocal() as db:
+        db.add(
+            TechnicianTimeOff(
+                organization_id=org_id, technician_profile_id=profile_id, start_at=start, end_at=end
+            )
+        )
+        await db.commit()
+
+
+@dataclass
+class Sched:
+    world: World
+    skill_id: uuid.UUID
+
+    def __getattr__(self, name):
+        return getattr(self.world, name)
+
+
+async def build_sched(client: AsyncClient, name: str = "Sched") -> Sched:
+    """A world where the category needs the HVAC skill and both technicians work Mon-Fri 9-18."""
+    w = await build_world(client, name)
+    skill = await make_skill(w.org, "HVAC")
+    await link_category_skill(w.org, w.category_id, skill)
+    for profile in (w.tech_profile, w.tech2_profile):
+        await give_skill(w.org, profile, skill)
+        await set_weekly(w.org, profile)
+    return Sched(w, skill)
+
+
+async def triaged_request(w: "World | Sched", **kw) -> uuid.UUID:
+    return await make_request_in_state(
+        w.org,
+        w.customer_id,
+        RequestStatus.TRIAGED,
+        category_id=w.category_id,
+        property_id=w.property_id,
+        **kw,
+    )
