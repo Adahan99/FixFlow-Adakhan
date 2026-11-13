@@ -72,3 +72,17 @@ async def client():
         transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test"
     ) as ac:
         yield ac
+
+
+@pytest.fixture(autouse=True)
+async def clean_tables(test_database):
+    """Every test starts from empty tables (the schema itself comes from the migrations)."""
+    from sqlalchemy import text
+
+    import app.models  # noqa: F401
+    from app.core.database import Base, engine
+
+    names = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+    async with engine.begin() as conn:
+        await conn.execute(text(f"TRUNCATE TABLE {names} RESTART IDENTITY CASCADE"))
+    yield

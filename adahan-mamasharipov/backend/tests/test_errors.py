@@ -25,7 +25,7 @@ async def test_unknown_route_uses_unified_404(client):
 
 
 async def test_missing_token_is_401(client):
-    r = await client.get("/api/v1/requests")
+    r = await client.get("/api/v1/me")
     assert_error_shape(r, 401, "UNAUTHENTICATED")
 
 
@@ -40,7 +40,7 @@ async def test_wrong_credentials_are_401(client):
     r = await client.post(
         "/api/v1/auth/login", json={"email": "ghost@example.com", "password": "Wrong-pass-1"}
     )
-    assert_error_shape(r, 401, "UNAUTHENTICATED")
+    assert_error_shape(r, 401, "INVALID_CREDENTIALS")
 
 
 async def test_request_id_is_echoed_or_generated(client):
@@ -84,7 +84,7 @@ def _mini_app() -> FastAPI:
                 text(
                     "INSERT INTO organization_memberships "
                     "(id, organization_id, user_id, role, is_active, created_at, updated_at) "
-                    "VALUES (:i, :o, :u, 'ADMIN', true, now(), now())"
+                    "VALUES (:i, :o, :u, 'ORG_ADMIN', true, now(), now())"
                 ),
                 {"i": uuid.uuid4(), "o": uuid.uuid4(), "u": uuid.uuid4()},
             )
@@ -96,9 +96,9 @@ def _mini_app() -> FastAPI:
             for _ in range(2):
                 await conn.execute(
                     text(
-                        "INSERT INTO organizations (id, name, timezone, business_hours, holidays,"
-                        " is_active, created_at, updated_at) VALUES (:i, 'x', 'Asia/Bishkek',"
-                        " '{}', '[]', true, now(), now())"
+                        "INSERT INTO organizations (id, name, timezone, currency, is_active,"
+                        " created_at, updated_at) VALUES (:i, 'x', 'Asia/Bishkek', 'KGS', true,"
+                        " now(), now())"
                     ),
                     {"i": org_id},
                 )
