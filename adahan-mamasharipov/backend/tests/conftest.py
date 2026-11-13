@@ -86,3 +86,10 @@ async def clean_tables(test_database):
     async with engine.begin() as conn:
         await conn.execute(text(f"TRUNCATE TABLE {names} RESTART IDENTITY CASCADE"))
     yield
+
+
+@pytest.fixture
+async def world(client):
+    from tests.factories import build_world
+
+    return await build_world(client)
