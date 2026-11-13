@@ -4,8 +4,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     PROJECT_NAME: str = "FixFlow"
 
-    # Database. Local-development defaults only; compose and .env override them.
-    DATABASE_URL: str = "postgresql+asyncpg://fixflow:fixflow_dev_password@localhost:5432/fixflow"
+    # Database: always provided by the environment (compose builds it from POSTGRES_*), no default
+    # credentials live in code.
+    DATABASE_URL: str
     DB_CONNECT_TIMEOUT_SECONDS: float = 5.0
     DB_COMMAND_TIMEOUT_SECONDS: float = 30.0
     READINESS_TIMEOUT_SECONDS: float = 3.0
