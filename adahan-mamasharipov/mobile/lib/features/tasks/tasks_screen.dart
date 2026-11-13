@@ -14,6 +14,7 @@ class _TasksScreenState extends State<TasksScreen> {
   List<dynamic> _tasks = [];
   bool _isLoading = true;
   bool _isOffline = false;
+  String? _errorMessage;
   int _pendingSyncCount = 0;
 
   @override
@@ -30,14 +31,22 @@ class _TasksScreenState extends State<TasksScreen> {
     final queue = await SyncQueue.getQueue();
     _pendingSyncCount = queue.length;
 
+    _errorMessage = null;
     try {
-      final res = await ApiClient.get('/assignments');
-      final items = res as List<dynamic>;
+      // For a technician the server returns only requests assigned to them (ROLE-03).
+      final res = await ApiClient.get('/requests?page_size=100');
+      final items = (res as Map<String, dynamic>)['items'] as List<dynamic>;
       _tasks = items;
       await OfflineStorage.saveTasks(items);
       _isOffline = false;
-    } catch (_) {
-      // Fallback to offline cached storage (MOB-04)
+    } on ApiException catch (e) {
+      // The server answered: show its error, never pretend to be offline (MOB-03).
+      _errorMessage = e.statusCode == 401
+          ? 'Session expired. Please sign in again.'
+          : e.message;
+      _isOffline = false;
+    } on Exception {
+      // No connection: fall back to the last synced tasks (MOB-04).
       _tasks = await OfflineStorage.getCachedTasks();
       _isOffline = true;
     } finally {
@@ -82,6 +91,16 @@ class _TasksScreenState extends State<TasksScreen> {
                 ],
               ),
             ),
+          if (_errorMessage != null)
+            Container(
+              width: double.infinity,
+              color: Colors.red.shade50,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                _errorMessage!,
+                style: TextStyle(color: Colors.red.shade800, fontSize: 13),
+              ),
+            ),
           if (_pendingSyncCount > 0)
             Container(
               color: Colors.blue.shade50,
@@ -114,14 +133,10 @@ class _TasksScreenState extends State<TasksScreen> {
                           vertical: 6,
                         ),
                         child: ListTile(
-                          title: Text(
-                            'Task #${task['id']?.toString().substring(0, 8) ?? ''}',
+                          title: Text('${task['title']}'),
+                          subtitle: Text(
+                            '${task['property_name']} · ${task['status']}',
                           ),
-                          subtitle: Text('Status: ${task['status']}'),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () {
-                            // Task details
-                          },
                         ),
                       );
                     },

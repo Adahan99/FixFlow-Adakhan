@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_client.dart';
+import '../../core/session.dart';
 import '../tasks/tasks_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -28,11 +29,25 @@ class _LoginScreenState extends State<LoginScreen> {
         'password': _passwordController.text,
       });
 
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('token', res['access_token']);
-      if (res['active_organization_id'] != null) {
-        await prefs.setString('org_id', res['active_organization_id']);
+      final data = res as Map<String, dynamic>;
+      final memberships = technicianMemberships(data);
+      if (memberships.isEmpty) {
+        setState(() {
+          _errorMessage =
+              'This account has no technician role in any organization.';
+        });
+        return;
       }
+      // Several technician memberships: the organization is chosen explicitly (ROLE-02).
+      final membership = memberships.length == 1
+          ? memberships.first
+          : await _chooseOrganization(memberships);
+      if (membership == null) return;
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('token', data['access_token'] as String);
+      await prefs.setString('org_id', membership.organizationId);
+      await prefs.setString('org_timezone', membership.timezone);
 
       if (mounted) {
         Navigator.of(context).pushReplacement(
@@ -50,6 +65,22 @@ class _LoginScreenState extends State<LoginScreen> {
         });
       }
     }
+  }
+
+  Future<Membership?> _chooseOrganization(List<Membership> options) {
+    return showDialog<Membership>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Choose organization'),
+        children: [
+          for (final m in options)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(m),
+              child: Text(m.organizationName),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
