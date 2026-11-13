@@ -14,7 +14,12 @@ class Settings(BaseSettings):
     # Auth & security
     SECRET_KEY: str = "dev-only-secret-change-me-dev-only-secret-change-me"
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 240
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 14
+    # Login throttling (SEC-03): failures per window, stored in PostgreSQL.
+    LOGIN_WINDOW_MINUTES: int = 15
+    LOGIN_MAX_FAILURES_PER_EMAIL: int = 5
+    LOGIN_MAX_FAILURES_PER_IP: int = 30
     # Comma-separated list of explicitly allowed browser origins (SEC-03).
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 

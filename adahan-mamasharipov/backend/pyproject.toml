@@ -14,11 +14,11 @@ dependencies = [
     "pydantic>=2.10.0",
     "pydantic-settings>=2.6.1",
     "email-validator>=2.2.0",
-    "bcrypt>=4.2.0",
     "pyjwt>=2.10.0",
     "python-multipart>=0.0.17",
     "pillow>=11.0.0",
     "python-dateutil>=2.9.0",
+    "argon2-cffi>=25.1.0",
 ]
 
 [dependency-groups]

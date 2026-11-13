@@ -109,7 +109,9 @@ def _sqlstate(exc: DBAPIError) -> tuple[str | None, str | None]:
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(FixFlowAPIException)
     async def _fixflow(request: Request, exc: FixFlowAPIException):
-        return error_response(request, exc.status_code, exc.code, exc.message, exc.details)
+        return error_response(
+            request, exc.status_code, exc.code, exc.message, exc.details, headers=exc.headers
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException):

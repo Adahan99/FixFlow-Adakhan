@@ -1,51 +1,69 @@
+"""Password hashing (argon2id), JWT access tokens and opaque refresh tokens (AUTH-02)."""
+
+import hashlib
+import secrets
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import bcrypt
 import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 from app.core.config import settings
 
+_hasher = PasswordHasher()  # argon2id with the library's recommended parameters
+# Used to equalize timing when the account does not exist.
+_DUMMY_HASH = _hasher.hash("fixflow-timing-equalizer")
+
 
 def hash_password(password: str) -> str:
-    salt = bcrypt.gensalt()
-    return bcrypt.hashpw(password.encode("utf-8"), salt).decode("utf-8")
+    return _hasher.hash(password)
 
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
+def verify_password(password: str, password_hash: str | None) -> bool:
     try:
-        return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
-    except Exception:
+        return _hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
+    except (VerifyMismatchError, VerificationError, InvalidHashError):
         return False
 
 
-def create_access_token(
-    subject: str,
-    organization_id: str | None = None,
-    role: str | None = None,
-    expires_delta: timedelta | None = None,
-) -> str:
-    if expires_delta:
-        expire = datetime.now(UTC) + expires_delta
-    else:
-        expire = datetime.now(UTC) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+def password_needs_rehash(password_hash: str) -> bool:
+    return _hasher.check_needs_rehash(password_hash)
 
-    to_encode: dict[str, Any] = {
-        "sub": subject,
-        "exp": expire,
-        "iat": datetime.now(UTC),
+
+def create_access_token(user_id: uuid.UUID, session_id: uuid.UUID) -> tuple[str, int]:
+    """Returns (jwt, lifetime_seconds). Validity additionally depends on the DB session."""
+    now = datetime.now(UTC)
+    lifetime = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    claims: dict[str, Any] = {
+        "sub": str(user_id),
+        "sid": str(session_id),
+        "jti": str(uuid.uuid4()),
+        "typ": "access",
+        "iat": now,
+        "exp": now + lifetime,
     }
-    if organization_id:
-        to_encode["org_id"] = organization_id
-    if role:
-        to_encode["role"] = role
-
-    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    token = jwt.encode(claims, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    return token, int(lifetime.total_seconds())
 
 
-def decode_access_token(token: str) -> dict[str, Any] | None:
-    try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        return payload
-    except jwt.PyJWTError:
-        return None
+def decode_access_token(token: str) -> dict[str, Any]:
+    """Raises jwt.ExpiredSignatureError / jwt.PyJWTError on any problem."""
+    claims = jwt.decode(
+        token,
+        settings.SECRET_KEY,
+        algorithms=[settings.ALGORITHM],
+        options={"require": ["exp", "sub", "sid", "typ"]},
+    )
+    if claims.get("typ") != "access":
+        raise jwt.InvalidTokenError("wrong token type")
+    return claims
+
+
+def new_refresh_token() -> str:
+    return secrets.token_urlsafe(48)
+
+
+def hash_refresh_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()

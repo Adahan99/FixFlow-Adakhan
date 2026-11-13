@@ -1,71 +1,58 @@
 from typing import Any
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 
 
 class FixFlowAPIException(HTTPException):
+    """Domain error rendered by the unified error handler (API-01)."""
+
     def __init__(
         self,
         status_code: int,
         code: str,
         message: str,
-        details: dict[str, Any] | None = None,
+        details: Any = None,
+        headers: dict[str, str] | None = None,
     ):
         self.code = code
         self.message = message
-        self.details = details or {}
-        super().__init__(status_code=status_code, detail=message)
+        self.details = details if details is not None else {}
+        super().__init__(status_code=status_code, detail=message, headers=headers)
 
 
-class EntityNotFoundError(FixFlowAPIException):
-    def __init__(self, entity_name: str, entity_id: str | None = None):
-        msg = f"{entity_name} not found"
-        if entity_id:
-            msg = f"{entity_name} '{entity_id}' not found"
-        super().__init__(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code="ENTITY_NOT_FOUND",
-            message=msg,
-        )
+class UnauthenticatedError(FixFlowAPIException):
+    def __init__(self, message: str = "Authentication required", code: str = "UNAUTHENTICATED"):
+        super().__init__(401, code, message, headers={"WWW-Authenticate": "Bearer"})
 
 
-class ForbiddenTenantAccessError(FixFlowAPIException):
-    def __init__(self, message: str = "Access forbidden for this organization"):
-        super().__init__(
-            status_code=status.HTTP_403_FORBIDDEN,
-            code="FORBIDDEN_TENANT_ACCESS",
-            message=message,
-        )
+class ForbiddenError(FixFlowAPIException):
+    def __init__(self, message: str = "Forbidden", code: str = "FORBIDDEN"):
+        super().__init__(403, code, message)
+
+
+class NotFoundError(FixFlowAPIException):
+    """Also used for resources of other organizations so their existence is not revealed."""
+
+    def __init__(self, entity: str = "Resource"):
+        super().__init__(404, "NOT_FOUND", f"{entity} not found")
 
 
 class ConflictError(FixFlowAPIException):
-    def __init__(
-        self, message: str, code: str = "STATE_CONFLICT", details: dict[str, Any] | None = None
-    ):
+    def __init__(self, message: str, code: str = "CONFLICT", details: Any = None):
+        super().__init__(409, code, message, details)
+
+
+class BusinessRuleError(FixFlowAPIException):
+    def __init__(self, message: str, code: str = "BUSINESS_RULE_VIOLATION", details: Any = None):
+        super().__init__(400, code, message, details)
+
+
+class RateLimitedError(FixFlowAPIException):
+    def __init__(self, retry_after_seconds: int):
         super().__init__(
-            status_code=status.HTTP_409_CONFLICT,
-            code=code,
-            message=message,
-            details=details,
-        )
-
-
-class BusinessLogicError(FixFlowAPIException):
-    def __init__(
-        self, message: str, code: str = "INVALID_OPERATION", details: dict[str, Any] | None = None
-    ):
-        super().__init__(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=code,
-            message=message,
-            details=details,
-        )
-
-
-class InvalidTransitionError(ConflictError):
-    def __init__(self, from_state: str, to_state: str):
-        super().__init__(
-            message=f"Invalid lifecycle transition from {from_state} to {to_state}",
-            code="INVALID_TRANSITION",
-            details={"from_state": from_state, "to_state": to_state},
+            429,
+            "RATE_LIMITED",
+            "Too many failed attempts. Try again later.",
+            {"retry_after_seconds": retry_after_seconds},
+            headers={"Retry-After": str(retry_after_seconds)},
         )

@@ -1,105 +1,138 @@
+"""Request context: authentication and explicit organization scoping (AUTH-03, ROLE-02/04)."""
+
 import uuid
+from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, status
+import jwt
+from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.exceptions import BusinessRuleError, ForbiddenError, UnauthenticatedError
 from app.core.security import decode_access_token
-from app.models.organization import OrganizationMembership, RoleEnum
-from app.models.user import User
+from app.models import AuthSession, Organization, OrganizationMembership, Role, User
 
-security_scheme = HTTPBearer(auto_error=False)
+bearer_scheme = HTTPBearer(auto_error=False)
+DB = Annotated[AsyncSession, Depends(get_db)]
 
 
-async def get_current_user(
-    token_auth: Annotated[HTTPAuthorizationCredentials | None, Depends(security_scheme)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> User:
-    if not token_auth:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication token required",
-        )
-    payload = decode_access_token(token_auth.credentials)
-    if not payload or "sub" not in payload:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired authentication token",
-        )
+@dataclass(frozen=True)
+class AuthContext:
+    user: User
+    session: AuthSession
+    ip: str | None
+
+
+@dataclass(frozen=True)
+class OrgContext:
+    user: User
+    session: AuthSession
+    membership: OrganizationMembership
+    ip: str | None
+
+    @property
+    def organization_id(self) -> uuid.UUID:
+        return self.membership.organization_id
+
+    @property
+    def role(self) -> Role:
+        return self.membership.role
+
+    @property
+    def user_id(self) -> uuid.UUID:
+        return self.user.id
+
+
+def client_ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
+
+async def get_auth(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    db: DB,
+) -> AuthContext:
+    """Valid JWT + live (unrevoked, unexpired) session + active user, checked on every request."""
+    if credentials is None:
+        raise UnauthenticatedError("Authentication required")
     try:
-        user_uuid = uuid.UUID(payload["sub"])
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid user ID in token",
-        ) from None
+        claims = decode_access_token(credentials.credentials)
+        user_id = uuid.UUID(claims["sub"])
+        session_id = uuid.UUID(claims["sid"])
+    except jwt.ExpiredSignatureError:
+        raise UnauthenticatedError("Access token has expired", "TOKEN_EXPIRED") from None
+    except (jwt.PyJWTError, ValueError, KeyError):
+        raise UnauthenticatedError("Invalid access token", "INVALID_TOKEN") from None
 
-    stmt = select(User).where(User.id == user_uuid, User.is_active)
-    result = await db.execute(stmt)
-    user = result.scalar_one_or_none()
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found or account is deactivated",
-        )
-    return user
-
-
-async def get_current_membership(
-    current_user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-    x_organization_id: Annotated[str | None, Header()] = None,
-) -> OrganizationMembership:
-    """Enforces multi-tenancy: every protected request must execute in explicit active organization (ROLE-02, AUTH-03)."""
-    if not x_organization_id:
-        # Check if user has exactly one membership
-        stmt = select(OrganizationMembership).where(
-            OrganizationMembership.user_id == current_user.id, OrganizationMembership.is_active
-        )
-        res = await db.execute(stmt)
-        memberships = res.scalars().all()
-        if len(memberships) == 1:
-            return memberships[0]
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Header 'X-Organization-ID' is required to specify target organization context",
-        )
-
-    try:
-        org_uuid = uuid.UUID(x_organization_id)
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid organization ID format in header",
-        ) from None
-
-    stmt = select(OrganizationMembership).where(
-        OrganizationMembership.organization_id == org_uuid,
-        OrganizationMembership.user_id == current_user.id,
-        OrganizationMembership.is_active,
-    )
-    res = await db.execute(stmt)
-    membership = res.scalar_one_or_none()
-    if not membership:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User is not an active member of the specified organization",
-        )
-    return membership
-
-
-def require_roles(*allowed_roles: RoleEnum):
-    def role_checker(
-        membership: Annotated[OrganizationMembership, Depends(get_current_membership)],
-    ):
-        if membership.role not in allowed_roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Operation requires one of roles: {[r.value for r in allowed_roles]}, current: {membership.role.value}",
+    row = (
+        await db.execute(
+            select(AuthSession, User)
+            .join(User, User.id == AuthSession.user_id)
+            .where(
+                AuthSession.id == session_id,
+                AuthSession.user_id == user_id,
+                AuthSession.revoked_at.is_(None),
+                AuthSession.expires_at > func.now(),
+                User.is_active,
             )
-        return membership
+        )
+    ).one_or_none()
+    if row is None:
+        raise UnauthenticatedError("Session is no longer valid", "SESSION_INVALID")
+    return AuthContext(user=row[1], session=row[0], ip=client_ip(request))
 
-    return role_checker
+
+Auth = Annotated[AuthContext, Depends(get_auth)]
+
+
+async def get_org_context(
+    auth: Auth,
+    db: DB,
+    x_organization_id: Annotated[str | None, Header(alias="X-Organization-Id")] = None,
+) -> OrgContext:
+    """The single place where organization scope is established for a protected request."""
+    if not x_organization_id:
+        raise BusinessRuleError(
+            "Header X-Organization-Id is required", code="ORGANIZATION_CONTEXT_REQUIRED"
+        )
+    try:
+        org_id = uuid.UUID(x_organization_id)
+    except ValueError:
+        raise BusinessRuleError(
+            "Header X-Organization-Id must be a UUID", code="INVALID_ORGANIZATION_ID"
+        ) from None
+
+    row = (
+        await db.execute(
+            select(OrganizationMembership, Organization.is_active)
+            .join(Organization, Organization.id == OrganizationMembership.organization_id)
+            .where(
+                OrganizationMembership.organization_id == org_id,
+                OrganizationMembership.user_id == auth.user.id,
+                OrganizationMembership.is_active,
+            )
+        )
+    ).one_or_none()
+    if row is None:
+        raise ForbiddenError("You are not an active member of this organization", "NOT_A_MEMBER")
+    if not row[1]:
+        raise ForbiddenError("This organization is disabled", "ORGANIZATION_DISABLED")
+    return OrgContext(user=auth.user, session=auth.session, membership=row[0], ip=auth.ip)
+
+
+Org = Annotated[OrgContext, Depends(get_org_context)]
+
+
+def require_roles(*allowed: Role):
+    async def checker(ctx: Org) -> OrgContext:
+        if ctx.role not in allowed:
+            raise ForbiddenError(
+                f"This action requires one of the roles: {', '.join(r.value for r in allowed)}",
+                "INSUFFICIENT_ROLE",
+            )
+        return ctx
+
+    return checker
