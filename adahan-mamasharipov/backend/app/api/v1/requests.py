@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import String, and_, case, cast, func, literal, null, or_, select
+from sqlalchemy import String, and_, case, cast, func, literal, null, or_, select, true
 from sqlalchemy.orm import aliased
 
 from app.api.deps import DB, Org, OrgContext, require_roles
@@ -30,6 +30,7 @@ from app.models import (
 from app.models.enums import (
     ACTIVE_ASSIGNMENT_STATUSES,
     AssetStatus,
+    EstimateStatus,
     NoteVisibility,
     Priority,
     RequestStatus,
@@ -53,6 +54,7 @@ from app.schemas.requests import (
     TransitionResult,
     TriageUpdate,
 )
+from app.services import sla_clock
 from app.services.audit import record_audit
 from app.services.lifecycle import allowed_actions, apply_transition
 from app.services.sla_calendar import (
@@ -91,14 +93,18 @@ def _escape_like(term: str) -> str:
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+# The SLA clock is frozen while an estimate awaits approval (SLA-03).
+_sla_now = func.coalesce(ServiceRequest.sla_paused_at, func.now())
+
+
 def _sla_sql():
     """SQL twin of services.sla_calendar.sla_status, used for filtering."""
     return case(
         (ServiceRequest.sla_final_status.is_not(None), ServiceRequest.sla_final_status),
         (ServiceRequest.status == RequestStatus.CANCELED, null()),
         (ServiceRequest.sla_due_at.is_(None), null()),
-        (func.now() > ServiceRequest.sla_due_at, literal("OVERDUE")),
-        (func.now() >= ServiceRequest.sla_at_risk_at, literal("AT_RISK")),
+        (_sla_now > ServiceRequest.sla_due_at, literal("OVERDUE")),
+        (_sla_now >= ServiceRequest.sla_at_risk_at, literal("AT_RISK")),
         else_=literal("ON_TRACK"),
     )
 
@@ -174,8 +180,10 @@ def _to_summary(ctx: OrgContext, row, now: datetime) -> RequestSummary:
                 due_at=req.sla_due_at,
                 at_risk_at=req.sla_at_risk_at,
                 final_status=req.sla_final_status,
+                paused_at=req.sla_paused_at,
             ),
             budget_minutes=req.sla_budget_minutes,
+            paused=req.sla_paused_at is not None,
         ),
         created_at=req.created_at,
     )
@@ -317,7 +325,14 @@ async def _detail(db, ctx: OrgContext, request_id: uuid.UUID) -> RequestDetail:
     estimates = (
         await db.execute(
             select(Estimate)
-            .where(Estimate.organization_id == org, Estimate.service_request_id == req.id)
+            .where(
+                Estimate.organization_id == org,
+                Estimate.service_request_id == req.id,
+                # drafts are internal to staff (EST-02)
+                Estimate.status != EstimateStatus.DRAFT
+                if ctx.role in (Role.CUSTOMER, Role.TECHNICIAN)
+                else true(),
+            )
             .order_by(Estimate.version)
         )
     ).scalars()
@@ -586,9 +601,17 @@ async def update_triage(request_id: uuid.UUID, data: TriageUpdate, ctx: Staff, d
             )
         now = datetime.now(UTC)
         budget = BUDGET_MINUTES[data.priority]
+        calendar = await load_calendar(db, org)
+        # While paused (SLA-03) the clock stands still at the pause instant; paused working
+        # time is never counted as used (SLA-05).
+        ref = request.sla_paused_at or now
         due, at_risk = recalculated_window(
-            await load_calendar(db, org), request.created_at, now, budget
-        )  # SLA-05
+            calendar,
+            request.created_at,
+            ref,
+            budget,
+            await sla_clock.paused_minutes(db, calendar, request, ref),
+        )
         db.add(
             SlaEvent(
                 organization_id=org,

@@ -257,7 +257,7 @@ async def test_start_is_blocked_by_an_unapproved_estimate(client, world):
                 await db.commit()
         r = await post(client, world.tech, world.org, request_id, S.IN_PROGRESS)
         if expect_block:
-            assert r.status_code == 409 and r.json()["error"]["code"] == "ESTIMATE_BLOCKS_START", (
+            assert r.status_code == 409 and r.json()["error"]["code"] == "ESTIMATE_NOT_APPROVED", (
                 est_status
             )
             assert await status_of(request_id) == S.ACCEPTED
@@ -401,7 +401,7 @@ async def test_a_failure_inside_the_transition_rolls_everything_back(client, wor
     def boom(*args, **kwargs):
         raise RuntimeError("notification backend exploded")
 
-    monkeypatch.setattr("app.services.lifecycle._notify", boom)
+    monkeypatch.setattr("app.services.lifecycle.notify", boom)
     r = await post(client, world.tech, world.org, request_id, S.COMPLETED)
 
     assert r.status_code == 500

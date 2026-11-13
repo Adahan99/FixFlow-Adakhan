@@ -123,6 +123,8 @@ class ServiceRequest(TenantModel):
     sla_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Moment at which the remaining SLA time drops to 25% of the budget (AT_RISK, SLA-04).
     sla_at_risk_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set while an estimate awaits approval: the SLA clock is frozen at this instant (SLA-03).
+    sla_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sla_final_status: Mapped[str | None] = mapped_column(String(16))
     escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -248,12 +250,19 @@ class Estimate(TenantModel):
             "total_tyiyn = labor_total_tyiyn + materials_total_tyiyn "
             "AND labor_total_tyiyn >= 0 AND materials_total_tyiyn >= 0",
         ),
-        # One open (draft or awaiting-approval) version per request (EST-02).
+        # At most one draft and at most one current (submitted, not superseded) version per
+        # request (EST-02); submitting a new version supersedes the current one atomically.
         Index(
-            "uq_estimates_one_open_per_request",
+            "uq_estimates_one_draft_per_request",
             "service_request_id",
             unique=True,
-            postgresql_where=text("status IN ('DRAFT','AWAITING_APPROVAL')"),
+            postgresql_where=text("status = 'DRAFT'"),
+        ),
+        Index(
+            "uq_estimates_one_current_per_request",
+            "service_request_id",
+            unique=True,
+            postgresql_where=text("status IN ('AWAITING_APPROVAL','APPROVED','REJECTED')"),
         ),
     )
 
@@ -294,6 +303,7 @@ class EstimateLine(TenantModel):
     )
 
     estimate_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
     inventory_item_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     description: Mapped[str] = mapped_column(String(255), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)

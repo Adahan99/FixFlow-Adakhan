@@ -60,6 +60,7 @@ class SlaOut(BaseModel):
     at_risk_at: datetime | None
     status: str | None
     budget_minutes: int
+    paused: bool = False  # True while an estimate awaits approval (SLA-03)
 
 
 class RequestSummary(BaseModel):

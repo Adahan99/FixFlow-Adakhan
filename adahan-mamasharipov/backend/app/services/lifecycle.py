@@ -30,8 +30,6 @@ from app.models import (
     Assignment,
     Estimate,
     EvidenceFile,
-    Notification,
-    OrganizationMembership,
     RequestStatusHistory,
     ServiceRequest,
     SlaEvent,
@@ -50,6 +48,7 @@ from app.models.enums import (
     SlaEventKind,
 )
 from app.services.audit import record_audit
+from app.services.notifications import notify, staff_user_ids
 from app.services.sla_calendar import sla_status
 from app.services.visibility import get_visible_request, technician_profile_id
 
@@ -138,39 +137,6 @@ def allowed_actions(
     return result
 
 
-def _notify(
-    db: AsyncSession,
-    org_id: uuid.UUID,
-    recipients: set[uuid.UUID],
-    kind: NotificationType,
-    title: str,
-    body: str,
-    request_id: uuid.UUID,
-) -> None:
-    for recipient in recipients:
-        db.add(
-            Notification(
-                organization_id=org_id,
-                recipient_id=recipient,
-                type=kind,
-                title=title,
-                body=body,
-                service_request_id=request_id,
-            )
-        )
-
-
-async def _staff_user_ids(db: AsyncSession, org_id: uuid.UUID) -> set[uuid.UUID]:
-    rows = await db.execute(
-        select(OrganizationMembership.user_id).where(
-            OrganizationMembership.organization_id == org_id,
-            OrganizationMembership.role.in_(STAFF),
-            OrganizationMembership.is_active,
-        )
-    )
-    return set(rows.scalars())
-
-
 async def apply_transition(
     db: AsyncSession,
     ctx: OrgContext,
@@ -254,7 +220,7 @@ async def apply_transition(
             raise ConflictError(
                 "Work cannot start until the submitted estimate is approved "
                 "(a rejected estimate must be replaced or withdrawn)",
-                code="ESTIMATE_BLOCKS_START",
+                code="ESTIMATE_NOT_APPROVED",
             )
     if rule.action == "complete":
         if len(summary_text) < MIN_SUMMARY_LENGTH:
@@ -291,6 +257,7 @@ async def apply_transition(
             due_at=request.sla_due_at,
             at_risk_at=request.sla_at_risk_at,
             final_status=None,
+            paused_at=request.sla_paused_at,
         )
         values["sla_final_status"] = final_sla
 
@@ -397,17 +364,17 @@ async def apply_transition(
 
     title = f"Request '{request.title}'"
     if rule.action == "decline":
-        _notify(
+        notify(
             db,
             ctx.organization_id,
-            await _staff_user_ids(db, ctx.organization_id),
+            await staff_user_ids(db, ctx.organization_id),
             NotificationType.TECHNICIAN_DECLINED,
             f"{title}: technician declined",
             reason_text,
             request.id,
         )
     elif rule.action == "complete":
-        _notify(
+        notify(
             db,
             ctx.organization_id,
             {request.customer_id},
@@ -417,17 +384,17 @@ async def apply_transition(
             request.id,
         )
     elif rule.action == "reopen":
-        _notify(
+        notify(
             db,
             ctx.organization_id,
-            await _staff_user_ids(db, ctx.organization_id),
+            await staff_user_ids(db, ctx.organization_id),
             NotificationType.REOPENED,
             f"{title}: customer requested rework",
             reason_text,
             request.id,
         )
     elif rule.action in ("unassign", "cancel") and affected_tech_users:
-        _notify(
+        notify(
             db,
             ctx.organization_id,
             affected_tech_users - {ctx.user_id},
