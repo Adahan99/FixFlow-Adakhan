@@ -1,83 +1,87 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Calendar, ChevronLeft, ChevronRight, Clock, User } from "lucide-react";
-import { apiRequest } from "@/lib/api";
+import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Clock, User } from "lucide-react";
+import { apiRequest, orgTimezone } from "@/lib/api";
+import { formatDateTime, formatTime, zonedDate } from "@/lib/format";
+import type { Timeline } from "@/lib/types";
 
-interface AssignmentItem {
-  id: string;
-  technician_id: string;
-  service_request_id: string;
-  start_at: string;
-  end_at: string;
-  status: string;
+function shiftIsoDate(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 export default function DispatcherSchedulePage() {
   const [viewMode, setViewMode] = useState<"day" | "week">("day");
-  const [currentDate, setCurrentDate] = useState<Date>(new Date());
-  const [assignments, setAssignments] = useState<AssignmentItem[]>([]);
+  const [fromDate, setFromDate] = useState<string | null>(null);
+  const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [loading, setLoading] = useState(true);
-
-  // Demo technicians list
-  const technicians = [
-    { id: "dddddddd-dddd-dddd-dddd-dddddddddddd", name: "Tom Technician", skills: ["HVAC", "Electrical"] },
-    { id: "eeeeeeee-1111-2222-3333-444444444444", name: "Sarah Specialist", skills: ["Plumbing", "Controls"] },
-  ];
-
-  const hours = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
-
-  const fetchAssignments = () => {
-    setLoading(true);
-    apiRequest<AssignmentItem[]>("/assignments")
-      .then((data) => setAssignments(data || []))
-      .catch((err) => console.error("Failed to load assignments", err))
-      .finally(() => setLoading(false));
-  };
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy screen, rebuilt in the web phase
-    fetchAssignments();
-  }, [currentDate]);
+    // "Today" is the organization's calendar day, not the browser's (DATA-03).
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage, client-only
+    setFromDate(zonedDate(new Date(), orgTimezone()));
+  }, []);
 
-  const shiftDay = (days: number) => {
-    const next = new Date(currentDate);
-    next.setDate(next.getDate() + days);
-    setCurrentDate(next);
-  };
+  const fetchTimeline = useCallback(() => {
+    if (!fromDate) return;
+    setLoading(true);
+    setError(null);
+    const days = viewMode === "day" ? 1 : 7;
+    apiRequest<Timeline>(`/schedule?from_date=${fromDate}&days=${days}`)
+      .then(setTimeline)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Failed to load the schedule"))
+      .finally(() => setLoading(false));
+  }, [fromDate, viewMode]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch on range change
+    fetchTimeline();
+  }, [fetchTimeline]);
+
+  const step = viewMode === "day" ? 1 : 7;
+  const tz = timeline?.timezone ?? orgTimezone();
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Header */}
       <header className="bg-white border-b border-slate-200 px-6 py-4 flex flex-wrap justify-between items-center gap-4">
         <div className="flex items-center gap-4">
           <Link
             href="/dispatcher"
+            aria-label="Back to dispatcher workstation"
             className="p-2 text-slate-500 hover:text-slate-800 rounded-lg border border-slate-200"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div>
-            <h1 className="text-xl font-bold text-slate-900">Technician Schedule Timeline</h1>
-            <p className="text-xs text-slate-500">Monitor technician dispatch intervals and workload (SCHED-07)</p>
+            <h1 className="text-xl font-bold text-slate-900">Technician Schedule</h1>
+            <p className="text-xs text-slate-500">Visits and load per technician ({tz})</p>
           </div>
         </div>
 
-        {/* Date Navigator */}
         <div className="flex items-center gap-3">
           <div className="flex items-center bg-white border border-slate-200 rounded-lg shadow-sm">
             <button
-              onClick={() => shiftDay(-1)}
+              type="button"
+              aria-label="Previous period"
+              disabled={!fromDate}
+              onClick={() => fromDate && setFromDate(shiftIsoDate(fromDate, -step))}
               className="p-2 hover:bg-slate-100 text-slate-600 rounded-l-lg"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <span className="px-4 text-xs font-semibold text-slate-700 min-w-36 text-center">
-              {currentDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
+              {fromDate ?? "…"}
+              {viewMode === "week" && fromDate ? ` – ${shiftIsoDate(fromDate, 6)}` : ""}
             </span>
             <button
-              onClick={() => shiftDay(1)}
+              type="button"
+              aria-label="Next period"
+              disabled={!fromDate}
+              onClick={() => fromDate && setFromDate(shiftIsoDate(fromDate, step))}
               className="p-2 hover:bg-slate-100 text-slate-600 rounded-r-lg"
             >
               <ChevronRight className="w-4 h-4" />
@@ -85,101 +89,83 @@ export default function DispatcherSchedulePage() {
           </div>
 
           <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200">
-            <button
-              onClick={() => setViewMode("day")}
-              className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
-                viewMode === "day" ? "bg-white shadow-sm text-slate-800" : "text-slate-500"
-              }`}
-            >
-              Day
-            </button>
-            <button
-              onClick={() => setViewMode("week")}
-              className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
-                viewMode === "week" ? "bg-white shadow-sm text-slate-800" : "text-slate-500"
-              }`}
-            >
-              Week
-            </button>
+            {(["day", "week"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={viewMode === mode}
+                onClick={() => setViewMode(mode)}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                  viewMode === mode ? "bg-white shadow-sm text-slate-800" : "text-slate-500"
+                }`}
+              >
+                {mode === "day" ? "Day" : "Week"}
+              </button>
+            ))}
           </div>
         </div>
       </header>
 
-      {/* Main Grid View */}
       <div className="flex-1 max-w-7xl w-full mx-auto p-6">
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-          {/* Technicians Header Columns */}
-          <div className="grid grid-cols-[80px_repeat(2,1fr)] border-b border-slate-200 bg-slate-50">
-            <div className="p-3 text-center text-xs font-bold text-slate-400 border-r border-slate-200">
-              TIME
-            </div>
-            {technicians.map((t) => (
-              <div key={t.id} className="p-3 border-r last:border-r-0 border-slate-200">
-                <div className="font-semibold text-sm text-slate-900 flex items-center gap-1.5">
-                  <User className="w-4 h-4 text-indigo-600" />
-                  <span>{t.name}</span>
+        {loading ? (
+          <div className="p-12 text-center text-slate-500">Loading schedule...</div>
+        ) : error ? (
+          <div role="alert" className="p-6 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl flex justify-between gap-4">
+            <span>{error}</span>
+            <button type="button" onClick={fetchTimeline} className="px-3 py-1 border border-red-300 rounded-lg">
+              Retry
+            </button>
+          </div>
+        ) : !timeline || timeline.technicians.length === 0 ? (
+          <div className="p-12 text-center text-slate-500 bg-white rounded-xl border border-slate-200">
+            No active technicians in this organization.
+          </div>
+        ) : (
+          <div className="grid gap-4">
+            {timeline.technicians.map((t) => (
+              <section key={t.technician_profile_id} className="bg-white rounded-xl border border-slate-200 p-4">
+                <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+                  <h2 className="font-semibold text-sm text-slate-900 flex items-center gap-1.5">
+                    <User className="w-4 h-4 text-indigo-600" aria-hidden />
+                    {t.full_name}
+                  </h2>
+                  <span className="text-xs text-slate-500 tabular-nums">
+                    {t.assigned_minutes} of {t.available_minutes} available min
+                    {t.utilization_percent !== null ? ` (${t.utilization_percent}%)` : ""}
+                  </span>
                 </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
-                  Skills: {t.skills.join(", ")}
-                </div>
-              </div>
+                {t.assignments.length === 0 ? (
+                  <p className="text-xs text-slate-500">No visits in this period.</p>
+                ) : (
+                  <ul className="grid gap-2">
+                    {t.assignments.map((a) => (
+                      <li
+                        key={a.id}
+                        className={`border rounded-lg p-2 text-xs flex flex-wrap justify-between gap-2 ${
+                          a.issues.length > 0 ? "border-red-400" : "border-indigo-200 bg-indigo-50"
+                        }`}
+                      >
+                        <span className="font-semibold text-slate-900">{a.request_title}</span>
+                        <span className="flex items-center gap-1 text-slate-700 tabular-nums">
+                          <Clock className="w-3 h-3" aria-hidden />
+                          {viewMode === "week" ? formatDateTime(a.start_at, tz) : formatTime(a.start_at, tz)} –{" "}
+                          {formatTime(a.end_at, tz)}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-800 text-white">{a.status}</span>
+                        {a.issues.length > 0 && (
+                          <span className="w-full flex items-center gap-1 text-red-700">
+                            <AlertTriangle className="w-3 h-3" aria-hidden /> {a.issues.join("; ")}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             ))}
           </div>
-
-          {/* Time Slots Rows (09:00 - 18:00) */}
-          <div className="divide-y divide-slate-100">
-            {hours.map((hour) => (
-              <div key={hour} className="grid grid-cols-[80px_repeat(2,1fr)] min-h-16">
-                <div className="p-2 text-center text-xs font-medium text-slate-400 border-r border-slate-200 bg-slate-50 flex items-center justify-center">
-                  {hour.toString().padStart(2, "0")}:00
-                </div>
-
-                {technicians.map((t) => {
-                  // Check if this technician has an assignment in this hour slot
-                  const matchingAssignment = assignments.find((a) => {
-                    if (a.technician_id !== t.id) return false;
-                    const aStart = new Date(a.start_at).getHours();
-                    return aStart === hour;
-                  });
-
-                  return (
-                    <div
-                      key={t.id}
-                      className="p-1.5 border-r last:border-r-0 border-slate-100 hover:bg-slate-50/50 transition relative"
-                    >
-                      {matchingAssignment ? (
-                        <div className="h-full w-full bg-indigo-50 border border-indigo-200 rounded-lg p-2 flex flex-col justify-between shadow-xs">
-                          <div className="flex justify-between items-start">
-                            <span className="text-xs font-bold text-indigo-900 line-clamp-1">
-                              Task #{matchingAssignment.service_request_id.slice(0, 8)}
-                            </span>
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-600 text-white">
-                              {matchingAssignment.status}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-indigo-700 flex items-center gap-1 mt-1">
-                            <Clock className="w-3 h-3" />
-                            <span>
-                              {new Date(matchingAssignment.start_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                              {" - "}
-                              {new Date(matchingAssignment.end_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                            </span>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="h-full w-full flex items-center justify-center text-[11px] text-slate-300">
-                          Available
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );
 }
-

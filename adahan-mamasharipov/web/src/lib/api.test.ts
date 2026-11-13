@@ -22,7 +22,8 @@ describe("apiRequest", () => {
 
     const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
     expect(headers["Authorization"]).toBe("Bearer tok-1");
-    expect(headers["X-Organization-ID"]).toBe("org-1");
+    expect(headers["X-Organization-Id"]).toBe("org-1");
+    expect(headers["Content-Type"]).toBe("application/json");
   });
 
   it("turns the unified error envelope into an ApiError", async () => {
@@ -56,5 +57,22 @@ describe("apiRequest", () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(502);
     expect(err.message).toContain("502");
+  });
+
+  it("lets the browser set the multipart boundary for file uploads", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ id: "f1" }, 201));
+    vi.stubGlobal("fetch", fetchMock);
+    const body = new FormData();
+    body.append("kind", "REQUEST_IMAGE");
+
+    await apiRequest("/requests/r1/files", { method: "POST", body });
+
+    const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
+    expect(headers["Content-Type"]).toBeUndefined();
+  });
+
+  it("returns undefined for 204 No Content instead of failing to parse", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    await expect(apiRequest("/auth/logout", { method: "POST" })).resolves.toBeUndefined();
   });
 });

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ShieldCheck, Wrench, Calendar, Building2 } from "lucide-react";
+import { ArrowRight, ShieldCheck, Calendar, Building2 } from "lucide-react";
 
 export default function HomePage() {
   return (

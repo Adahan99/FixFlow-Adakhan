@@ -2,18 +2,23 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Clock, CheckCircle2, AlertCircle } from "lucide-react";
-import { apiRequest } from "@/lib/api";
-import { ServiceRequest } from "@/lib/types";
+import { Plus, Clock, AlertCircle } from "lucide-react";
+import { apiRequest, orgTimezone } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
+import type { Page, RequestSummary } from "@/lib/types";
 
 export default function CustomerDashboardPage() {
-  const [requests, setRequests] = useState<ServiceRequest[]>([]);
+  const [requests, setRequests] = useState<RequestSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [timeZone, setTimeZone] = useState("Asia/Bishkek");
 
   useEffect(() => {
-    apiRequest<{ items: ServiceRequest[] }>("/requests")
-      .then((data) => setRequests(data.items || []))
-      .catch((err) => console.error("Failed to load customer requests", err))
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage, client-only
+    setTimeZone(orgTimezone());
+    apiRequest<Page<RequestSummary>>("/requests?sort_by=created_at&order=desc")
+      .then((data) => setRequests(data.items))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Failed to load requests"))
       .finally(() => setLoading(false));
   }, []);
 
@@ -34,6 +39,10 @@ export default function CustomerDashboardPage() {
 
       {loading ? (
         <div className="p-8 text-center text-slate-500">Loading requests...</div>
+      ) : error ? (
+        <div role="alert" className="bg-red-50 p-6 rounded-xl border border-red-200 text-sm text-red-700">
+          {error}
+        </div>
       ) : requests.length === 0 ? (
         <div className="bg-white p-8 rounded-xl border border-slate-200 text-center">
           <AlertCircle className="w-8 h-8 text-slate-400 mx-auto mb-2" />
@@ -42,7 +51,10 @@ export default function CustomerDashboardPage() {
       ) : (
         <div className="grid gap-4">
           {requests.map((req) => (
-            <div key={req.id} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex justify-between items-center">
+            <div
+              key={req.id}
+              className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex justify-between items-center"
+            >
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <span className="font-semibold text-slate-900">{req.title}</span>
@@ -50,12 +62,14 @@ export default function CustomerDashboardPage() {
                     {req.priority}
                   </span>
                 </div>
-                <p className="text-sm text-slate-600 line-clamp-1">{req.description}</p>
-                <div className="flex items-center gap-4 text-xs text-slate-400 mt-2">
+                <p className="text-sm text-slate-600 line-clamp-1">
+                  {req.category_name} · {req.property_name}
+                </p>
+                <div className="flex items-center gap-4 text-xs text-slate-500 mt-2">
                   <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" /> SLA: {req.sla_status}
+                    <Clock className="w-3.5 h-3.5" /> SLA: {req.sla.status ?? "—"}
                   </span>
-                  <span>Created: {new Date(req.created_at).toLocaleDateString()}</span>
+                  <span>Created: {formatDateTime(req.created_at, timeZone)}</span>
                 </div>
               </div>
               <div className="text-right">
@@ -70,4 +84,3 @@ export default function CustomerDashboardPage() {
     </div>
   );
 }
-

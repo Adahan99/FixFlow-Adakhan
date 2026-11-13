@@ -4,41 +4,23 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Send, Upload, X, AlertCircle } from "lucide-react";
-import { apiRequest } from "@/lib/api";
-import { RequestPriority } from "@/lib/types";
-
-interface Category {
-  id: string;
-  name: string;
-  standard_duration_minutes: number;
-}
-
-interface Property {
-  id: string;
-  name: string;
-  address: string;
-}
-
-interface Asset {
-  id: string;
-  property_id: string;
-  name: string;
-  code: string;
-}
+import { apiRequest, orgTimezone } from "@/lib/api";
+import { zonedLocalToUtcIso } from "@/lib/format";
+import type { AssetOut, CategoryOut, Page, Priority, PropertyOut } from "@/lib/types";
 
 export default function NewServiceRequestPage() {
   const router = useRouter();
 
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [assets, setAssets] = useState<Asset[]>([]);
+  const [categories, setCategories] = useState<CategoryOut[]>([]);
+  const [properties, setProperties] = useState<PropertyOut[]>([]);
+  const [assets, setAssets] = useState<AssetOut[]>([]);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [propertyId, setPropertyId] = useState("");
   const [assetId, setAssetId] = useState("");
-  const [priority, setPriority] = useState<RequestPriority>("NORMAL");
+  const [priority, setPriority] = useState<Priority>("NORMAL");
   const [desiredStart, setDesiredStart] = useState("");
   const [desiredEnd, setDesiredEnd] = useState("");
 
@@ -48,20 +30,26 @@ export default function NewServiceRequestPage() {
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [createdId, setCreatedId] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
-      apiRequest<Category[]>("/categories").catch(() => []),
-      apiRequest<Property[]>("/properties").catch(() => []),
-      apiRequest<Asset[]>("/assets").catch(() => []),
+      apiRequest<Page<CategoryOut>>("/categories?page_size=100"),
+      apiRequest<Page<PropertyOut>>("/properties?page_size=100"),
+      apiRequest<Page<AssetOut>>("/assets?page_size=100"),
     ])
       .then(([cats, props, asts]) => {
-        setCategories(cats || []);
-        setProperties(props || []);
-        setAssets(asts || []);
-        if (cats && cats.length > 0) setCategoryId(cats[0].id);
-        if (props && props.length > 0) setPropertyId(props[0].id);
+        const activeCats = cats.items.filter((c) => c.is_active);
+        const activeProps = props.items.filter((p) => p.is_active);
+        setCategories(activeCats);
+        setProperties(activeProps);
+        setAssets(asts.items.filter((a) => a.status === "ACTIVE"));
+        if (activeCats.length > 0) setCategoryId(activeCats[0].id);
+        if (activeProps.length > 0) setPropertyId(activeProps[0].id);
       })
+      .catch((err: unknown) =>
+        setError(err instanceof Error ? `Could not load form options: ${err.message}` : "Could not load form options"),
+      )
       .finally(() => setFetching(false));
   }, []);
 
@@ -116,34 +104,34 @@ export default function NewServiceRequestPage() {
         priority,
       };
 
-      if (desiredStart) payload.desired_visit_window_start = new Date(desiredStart).toISOString();
-      if (desiredEnd) payload.desired_visit_window_end = new Date(desiredEnd).toISOString();
+      // Desired window is entered as organization wall-clock time and sent as UTC (DATA-03).
+      const tz = orgTimezone();
+      if (desiredStart) payload.desired_window_start = zonedLocalToUtcIso(desiredStart, tz);
+      if (desiredEnd) payload.desired_window_end = zonedLocalToUtcIso(desiredEnd, tz);
 
       const created = await apiRequest<{ id: string }>("/requests", {
         method: "POST",
         body: JSON.stringify(payload),
       });
 
-      // Upload attached images if any (COMM-05)
+      // Upload attached images (REQ-01, COMM-05). A failed upload is reported, never hidden.
+      const failed: string[] = [];
       for (const file of images) {
         const formData = new FormData();
         formData.append("file", file);
-        const token = localStorage.getItem("token");
-        const orgId = localStorage.getItem("org_id");
-
-        await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1"}/files/upload/${created.id}?file_type=REQUEST_IMAGE`,
-          {
-            method: "POST",
-            headers: {
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
-              ...(orgId ? { "X-Organization-ID": orgId } : {}),
-            },
-            body: formData,
-          }
-        ).catch((err) => console.error("Image upload failed", err));
+        formData.append("kind", "REQUEST_IMAGE");
+        try {
+          await apiRequest(`/requests/${created.id}/files`, { method: "POST", body: formData });
+        } catch (err: unknown) {
+          failed.push(`${file.name}: ${err instanceof Error ? err.message : "upload failed"}`);
+        }
       }
 
+      if (failed.length > 0) {
+        setCreatedId(created.id);
+        setError(`The request was created, but some images were not uploaded — ${failed.join("; ")}`);
+        return;
+      }
       router.push("/customer");
     } catch (err: unknown) {
       if (err instanceof Error) {
@@ -176,7 +164,17 @@ export default function NewServiceRequestPage() {
         {error && (
           <div className="mb-6 p-4 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700 flex items-start gap-2">
             <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5 text-red-500" />
-            <span>{error}</span>
+            <span>
+              {error}
+              {createdId && (
+                <>
+                  {" "}
+                  <Link href="/customer" className="underline font-medium">
+                    Go to my requests
+                  </Link>
+                </>
+              )}
+            </span>
           </div>
         )}
 
@@ -232,12 +230,12 @@ export default function NewServiceRequestPage() {
               <select
                 id="priority"
                 value={priority}
-                onChange={(e) => setPriority(e.target.value as RequestPriority)}
+                onChange={(e) => setPriority(e.target.value as Priority)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
               >
-                <option value="LOW">LOW (48h resolution SLA)</option>
-                <option value="NORMAL">NORMAL (24h resolution SLA)</option>
-                <option value="HIGH">HIGH (8h urgent SLA)</option>
+                <option value="LOW">LOW (48 business hours SLA)</option>
+                <option value="NORMAL">NORMAL (24 business hours SLA)</option>
+                <option value="HIGH">HIGH (8 business hours SLA)</option>
               </select>
             </div>
           </div>
@@ -360,9 +358,11 @@ export default function NewServiceRequestPage() {
               <div className="flex gap-3 mt-3">
                 {imagePreviews.map((src, idx) => (
                   <div key={idx} className="relative w-20 h-20 rounded-lg overflow-hidden border border-slate-200">
-                    <img src={src} alt="Preview" className="w-full h-full object-cover" />
+                    {/* eslint-disable-next-line @next/next/no-img-element -- local blob: preview, nothing to optimize */}
+                    <img src={src} alt={`Selected image ${idx + 1}: ${images[idx]?.name ?? ""}`} className="w-full h-full object-cover" />
                     <button
                       type="button"
+                      aria-label={`Remove image ${idx + 1}`}
                       onClick={() => removeImage(idx)}
                       className="absolute top-1 right-1 bg-red-600 text-white rounded-full p-0.5 hover:bg-red-700 transition"
                     >
@@ -384,7 +384,7 @@ export default function NewServiceRequestPage() {
             </Link>
             <button
               type="submit"
-              disabled={loading || fetching}
+              disabled={loading || fetching || createdId !== null}
               className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm rounded-lg flex items-center gap-2 disabled:opacity-50 transition"
             >
               {loading ? (
