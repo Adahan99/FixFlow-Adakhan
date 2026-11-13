@@ -3,7 +3,7 @@
 Honest status of unfinished or weak areas (DOC-04, SEC-09). This file is rewritten at the end of
 every phase; anything not listed as done in `docs/VERIFICATION.md` should be treated as unfinished.
 
-## Open requirements (as of phase 4)
+## Open requirements (as of the phase C cleanup)
 
 Done and tested: organization settings, working hours, holidays, skills, categories, properties,
 equipment, request creation/list/detail/triage, the lifecycle state machine, image upload/download,
@@ -21,8 +21,9 @@ SLA deadlines, technician profiles, availability, assignments, candidates and th
 | Reports, live updates (REPORT, API-06) | Not implemented. |
 | Feedback / ratings (WEB-02) | Table only. |
 | Changing working hours or holidays | Existing requests keep the deadline computed at creation. |
-| Web screens | Legacy pages still call removed endpoints and will not work until the web phase. |
-| Android app (MOB-*) | Skeleton only; no offline sync, photos or conflict handling. |
+| Web screens (WEB-*) | After the cleanup every page calls existing endpoints only, but the web is still minimal: no protected layout or role navigation, no request detail page, no organization switcher after login, no notifications, dashboards or charts. Inventory and maintenance-plan tabs were removed until their API exists. |
+| Android app (MOB-*) | Login and the assigned task list (with a cached copy for reading offline) work against the real API. No task detail, status actions, notes, photos, offline outbox delivery or conflict handling yet; `core/sync_queue.dart` is an unused outbox draft kept pending a decision. |
+| Phase 5 scope | Estimates, inventory/material usage, notes, notification and SSE endpoints are **not implemented** in the code (only tables exist), although earlier planning listed them as done. |
 | `flutter build apk --debug` (MOB-10) | Not verified: Android SDK/JDK not installed on the development machine. |
 | Seed data (SEED-01..03) | Minimal demo set only; required volumes come later. |
 

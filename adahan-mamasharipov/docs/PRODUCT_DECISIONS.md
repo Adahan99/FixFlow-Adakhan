@@ -64,7 +64,18 @@ section will then describe behavior and verification.
 | Timeline | `GET /schedule?from_date&days=1..7` (organization-local days): per technician availability windows, time off, visits with statuses, assigned/available minutes and utilization; a visit that no longer fits availability or overlaps time off (because those were edited later) is flagged `OUTSIDE_AVAILABILITY` / `DURING_TIME_OFF`. Declined and canceled visits are not drawn. | SCHED-07. |
 | Deactivated technician | Keeps history and existing visits, but cannot be assigned; their time-off and availability stay editable. | ROLE-05, DATA-06. |
 
-## 5. Trade-offs recorded so far
+## 5. Project cleanup (phase C)
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Client screens with fake data | Web pages that rendered hardcoded technicians/UUIDs or called endpoints that do not exist (`/inventory`, `/maintenance`, `GET /assignments`, `/organizations/members`, `/files/upload/...`) were rewired to the real API; tabs with no backend at all (admin inventory and maintenance plans) were removed instead of being kept as non-working UI. | PROD-02: no static stand-ins for required scenarios; the tabs return together with their API. |
+| Organization choice | Web and Android never guess the organization: one membership is used directly, several require an explicit choice. Android only accepts `TECHNICIAN` memberships; the web refuses technicians and points to the Android app. | ROLE-01/02, AUTH-03. |
+| Time zone in the browser | The web shows and reads date-times in the active organization's IANA zone (stored at login from `MembershipOut.timezone`), not the browser zone; `datetime-local` input is converted to UTC with that zone. | DATA-03. Strictest reading: a dispatcher in another zone still schedules in organization time. |
+| Offline fallback on Android | Only a network failure switches the task list to cached data; any HTTP error from the server (401/403/5xx) is shown as an error. | MOB-03: offline mode must not hide a server refusal. |
+| Android API URL | Chosen at build time with `--dart-define=API_BASE_URL` (default `http://10.0.2.2:8000/api/v1`). | MOB-09; no hidden runtime setting without UI. |
+| Unused configuration | `DEFAULT_TIMEZONE`, `API_V1_PREFIX` and `ALLOWED_IMAGE_TYPES` settings were read by nothing and were removed (the organization timezone is stored per organization; image types are enforced by decoding in `services/files.py`). `psycopg` is a test-only dependency (database reset in `tests/conftest.py`). | No configuration that silently has no effect. |
+
+## 6. Trade-offs recorded so far
 
 1. **DB-backed sessions vs. stateless JWT** — one indexed lookup per request in exchange for instant
    revocation.

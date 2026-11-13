@@ -1,90 +1,176 @@
-# FixFlow API Documentation & HTTP Examples
+# FixFlow API
 
-The FixFlow REST API is exposed under `/api/v1` with OpenAPI documentation available locally at `/api/v1/docs`.
+REST API under `/api/v1`. The machine-readable contract is served locally:
 
-## 1. Authentication & Organization Switch
+- OpenAPI JSON: <http://localhost:8000/api/v1/openapi.json>
+- Swagger UI: <http://localhost:8000/api/v1/docs>
 
-### Login
+Every protected request carries `Authorization: Bearer <access_token>` and selects the active
+organization explicitly with `X-Organization-Id: <organization uuid>` (ROLE-02). Times are UTC
+ISO 8601; money is integer tyiyn (1 KGS = 100 tyiyn). Lists return
+`{"items": [...], "total": n, "page": p, "page_size": s}` with `page_size` ≤ 100.
+
+All examples below use the demo-only seed accounts (password `Demo-Pass-123!`). Organization and
+entity IDs are deterministic UUIDv5 values produced by the seed.
+
+## Error format
+
+Every non-2xx response uses one envelope (API-01):
+
+```json
+{
+  "error": {"code": "VALIDATION_ERROR", "message": "Input validation failed", "details": [...]},
+  "request_id": "1674f712-2292-4159-933a-4cdd888192c4"
+}
+```
+
+## 1. Login and memberships
+
 ```http
 POST /api/v1/auth/login
 Content-Type: application/json
 
-{
-  "email": "dispatcher@fixflow.com",
-  "password": "Password123!"
-}
+{"email": "customer@apex.example.com", "password": "Demo-Pass-123!"}
 ```
-**Response (200 OK):**
+
+Response `200 OK` (tokens shortened):
+
 ```json
 {
-  "access_token": "eyJhbGciOi...",
+  "user": {
+    "id": "223133e5-226c-529b-93ef-7c6d703d5fa0",
+    "email": "customer@apex.example.com",
+    "full_name": "Carol Customer"
+  },
+  "memberships": [
+    {
+      "membership_id": "3550e622-3863-510a-9e39-13274546230c",
+      "organization_id": "6eba1cd7-46a4-5c44-a7d8-f0de72eee3e4",
+      "organization_name": "Apex Facility Services",
+      "timezone": "Asia/Bishkek",
+      "role": "CUSTOMER"
+    }
+  ],
+  "access_token": "eyJhbGciOiJI...",
+  "refresh_token": "x5gropYW...",
   "token_type": "bearer",
-  "active_organization_id": "11111111-1111-1111-1111-111111111111",
-  "role": "DISPATCHER"
+  "expires_in": 900
 }
 ```
 
----
+The client picks one membership and sends its `organization_id` as `X-Organization-Id`.
+`GET /api/v1/me` returns the same `user` + `memberships`; `POST /api/v1/auth/refresh` and
+`POST /api/v1/auth/logout` rotate and revoke sessions.
 
-## 2. Service Request Creation (Customer)
+## 2. Create a service request (customer)
 
 ```http
 POST /api/v1/requests
-Authorization: Bearer <TOKEN>
-X-Organization-ID: 11111111-1111-1111-1111-111111111111
+Authorization: Bearer <CUSTOMER_TOKEN>
+X-Organization-Id: 6eba1cd7-46a4-5c44-a7d8-f0de72eee3e4
 Content-Type: application/json
 
 {
-  "title": "HVAC Chiller Cooling Failure",
-  "description": "Temperature on 3rd floor exceeds 28C, abnormal noise coming from rooftop compressor.",
-  "category_id": "11111111-0000-0000-0000-000000000001",
-  "property_id": "33333333-3333-3333-3333-333333333333",
-  "priority": "HIGH"
+  "title": "Chiller on the roof stopped cooling",
+  "description": "Temperature on the 3rd floor is above 28C and the compressor is making noise.",
+  "category_id": "a6b0e11b-a9e5-54f0-9dd9-9f30572efbc2",
+  "property_id": "1d6950a7-0dbf-5683-8ed0-df6396fbbaf6",
+  "priority": "HIGH",
+  "desired_window_start": "2026-11-16T03:00:00Z",
+  "desired_window_end": "2026-11-16T07:00:00Z"
 }
 ```
 
----
+Response `201 Created` with the request detail. Images are attached afterwards, one per call
+(maximum three, JPEG/PNG/WebP up to 10 MiB):
 
-## 3. Assignment Scheduling & Conflict Handling
-
-### Request
 ```http
-POST /api/v1/assignments
-Authorization: Bearer <DISPATCHER_TOKEN>
-X-Organization-ID: 11111111-1111-1111-1111-111111111111
-Content-Type: application/json
+POST /api/v1/requests/{request_id}/files
+Content-Type: multipart/form-data
 
-{
-  "service_request_id": "77777777-7777-7777-7777-777777777777",
-  "technician_id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
-  "start_at": "2026-11-13T09:00:00Z",
-  "end_at": "2026-11-13T11:00:00Z"
-}
+file=<binary>; kind=REQUEST_IMAGE
 ```
 
-### Conflicting Response (409 Conflict)
+Validation failure — `422 Unprocessable Entity`:
+
 ```json
 {
-  "detail": "Technician already has an active assignment in this time window (2026-11-13T09:00:00+00:00 - 2026-11-13T11:00:00+00:00)"
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Input validation failed",
+    "details": [
+      {"field": "body.title", "message": "String should have at least 5 characters", "type": "string_too_short"},
+      {"field": "body.description", "message": "String should have at least 20 characters", "type": "string_too_short"}
+    ]
+  },
+  "request_id": "1674f712-2292-4159-933a-4cdd888192c4"
 }
 ```
 
----
-
-## 4. Idempotent Material Deduction
+## 3. Triage, candidates and assignment (dispatcher)
 
 ```http
-POST /api/v1/inventory/use
-Authorization: Bearer <TECH_TOKEN>
-X-Organization-ID: 11111111-1111-1111-1111-111111111111
+PATCH /api/v1/requests/{request_id}/triage
+{"priority": "NORMAL", "reason": "Customer confirmed backup cooling works", "note": "Needs a ladder"}
+
+POST /api/v1/requests/{request_id}/transitions
+{"to_status": "TRIAGED"}
+
+GET /api/v1/requests/{request_id}/candidates?start_at=2026-11-16T03:00:00Z&end_at=2026-11-16T05:00:00Z
+```
+
+Each candidate reports `eligible`, `missing_skills`, `is_available`, `on_time_off`,
+`has_conflict`, `load_minutes` and human-readable `reasons`.
+
+```http
+POST /api/v1/assignments
+Idempotency-Key: 5b1f0d3e-0c56-4c1e-9a0c-1f4f5d0a8e21
 Content-Type: application/json
 
 {
-  "client_command_id": "99999999-9999-9999-9999-999999999999",
-  "service_request_id": "77777777-7777-7777-7777-777777777777",
-  "inventory_item_id": "55555555-5555-5555-5555-555555555552",
-  "quantity": 2
+  "service_request_id": "<request uuid>",
+  "technician_profile_id": "<technician profile uuid>",
+  "start_at": "2026-11-16T03:00:00Z",
+  "end_at": "2026-11-16T05:00:00Z"
 }
 ```
-Re-sending this identical command ID returns the existing deduction record without subtracting from inventory a second time.
 
+`201 Created` moves the request TRIAGED → SCHEDULED in the same transaction. Repeating the call
+with the same `Idempotency-Key` and body returns the original assignment; the same key with a
+different body is rejected with `409`.
+
+### Overlap conflict
+
+Two overlapping active assignments for one technician are rejected by the PostgreSQL exclusion
+constraint (SCHED-03/04), even when the requests race:
+
+```json
+{
+  "error": {
+    "code": "SCHEDULE_CONFLICT",
+    "message": "The requested time slot conflicts with an existing assignment",
+    "details": null
+  },
+  "request_id": "..."
+}
+```
+
+Status `409 Conflict`. Adjacent intervals (`[11:00, 12:00)` and `[12:00, 13:00)`) are accepted.
+
+## 4. Replaying an offline command
+
+Uploads accept a client-generated `client_command_id` (API-04). The Android outbox keeps that ID
+for every retry:
+
+```http
+POST /api/v1/requests/{request_id}/files
+Content-Type: multipart/form-data
+
+file=<binary>; kind=COMPLETION_PHOTO; client_command_id=0f8c2b8e-6c0a-4b8e-9d4b-2b1f3c4d5e6f
+```
+
+The first delivery returns `201 Created`; a repeated delivery with the same ID returns `200 OK`
+with the same file instead of storing a second copy.
+
+Not available yet: notes, estimates, inventory, maintenance plans, notifications, reports and the
+live-update stream (see `docs/KNOWN_LIMITATIONS.md`).
