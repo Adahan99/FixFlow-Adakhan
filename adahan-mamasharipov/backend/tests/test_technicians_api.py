@@ -245,3 +245,29 @@ async def test_deactivated_technician_keeps_history_and_gets_no_new_work(client,
         f"/api/v1/technicians/{world.tech_profile}", json={"is_active": True}, headers=h
     )
     assert r.json()["is_active"] is True
+
+
+async def test_technician_reads_only_own_profile_availability_and_time_off(client, world):
+    staff = world.dispatcher.h(world.org)
+    base = f"/api/v1/technicians/{world.tech_profile}"
+    await client.put(f"{base}/availability", json=week(0, 2), headers=staff)
+    start, end = local_dt(1, 0), local_dt(2, 0)
+    await client.post(
+        f"{base}/time-off",
+        json={"start_at": start.isoformat(), "end_at": end.isoformat(), "reason": "Course"},
+        headers=staff,
+    )
+    mine = world.tech.h(world.org)
+
+    me = (await client.get("/api/v1/technicians/me", headers=mine)).json()
+    assert me["id"] == str(world.tech_profile)
+    av = (await client.get("/api/v1/technicians/me/availability", headers=mine)).json()
+    assert [i["weekday"] for i in av["intervals"]] == [0, 2]
+    off = (await client.get("/api/v1/technicians/me/time-off", headers=mine)).json()
+    assert off["total"] == 1 and off["items"][0]["reason"] == "Course"
+
+    # Not a technician: forbidden. Write access for technicians is unchanged.
+    for who in (world.customer, world.dispatcher):
+        r = await client.get("/api/v1/technicians/me/availability", headers=who.h(world.org))
+        assert r.status_code == 403
+    assert (await client.put(f"{base}/availability", json=week(0), headers=mine)).status_code == 403
