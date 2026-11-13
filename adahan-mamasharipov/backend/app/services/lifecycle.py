@@ -32,7 +32,6 @@ from app.models import (
     EvidenceFile,
     RequestStatusHistory,
     ServiceRequest,
-    SlaEvent,
     TechnicianProfile,
     WorkNote,
 )
@@ -47,9 +46,10 @@ from app.models.enums import (
     Role,
     SlaEventKind,
 )
+from app.services import sla_clock
 from app.services.audit import record_audit
 from app.services.notifications import notify, staff_user_ids
-from app.services.sla_calendar import sla_status
+from app.services.sla_calendar import completion_result
 from app.services.visibility import get_visible_request, technician_profile_id
 
 S = RequestStatus
@@ -251,14 +251,8 @@ async def apply_transition(
     values: dict[str, Any] = {"status": to_status}
     final_sla: str | None = None
     if rule.action == "complete":
-        final_sla = sla_status(
-            now=now,
-            status=to_status,
-            due_at=request.sla_due_at,
-            at_risk_at=request.sla_at_risk_at,
-            final_status=None,
-            paused_at=request.sla_paused_at,
-        )
+        # MET / BREACHED, measured at the frozen instant if the clock is paused (SLA-05).
+        final_sla = completion_result(request.sla_paused_at or now, request.sla_due_at)
         values["sla_final_status"] = final_sla
 
     # Compare-and-set on the status: the only place where a request changes state.
@@ -342,12 +336,8 @@ async def apply_transition(
         )
     if rule.action == "complete":
         db.add(
-            SlaEvent(
-                organization_id=ctx.organization_id,
-                service_request_id=request.id,
-                kind=SlaEventKind.COMPLETED,
-                occurred_at=now,
-                data={"result": final_sla},
+            sla_clock.event(
+                request, SlaEventKind.COMPLETED, now, {"result": final_sla}, status=final_sla
             )
         )
         if request.asset_id is not None:  # ASSET-04: equipment history

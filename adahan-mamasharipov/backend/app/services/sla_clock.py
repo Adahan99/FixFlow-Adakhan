@@ -16,7 +16,41 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ServiceRequest, SlaEvent
 from app.models.enums import SlaEventKind
-from app.services.sla_calendar import WorkingCalendar, load_calendar, paused_working_minutes
+from app.services.sla_calendar import (
+    WorkingCalendar,
+    load_calendar,
+    paused_working_minutes,
+    sla_status,
+)
+
+
+def event(
+    request: ServiceRequest,
+    kind: SlaEventKind,
+    at: datetime,
+    data: dict,
+    status: str | None = None,
+) -> SlaEvent:
+    """An ``SlaEvent`` with a snapshot of the request's due instant and SLA status *after* the
+    change it records (SLA-02, SLA-04). Callers add it in the transaction of the trigger."""
+    if status is None:
+        status = sla_status(
+            now=at,
+            status=request.status,
+            due_at=request.sla_due_at,
+            at_risk_at=request.sla_at_risk_at,
+            final_status=request.sla_final_status,
+            paused_at=request.sla_paused_at,
+        )
+    return SlaEvent(
+        organization_id=request.organization_id,
+        service_request_id=request.id,
+        kind=kind,
+        occurred_at=at,
+        due_at=request.sla_due_at,
+        sla_status=status,
+        data=data,
+    )
 
 
 def _clock_running(request: ServiceRequest) -> bool:
@@ -28,15 +62,7 @@ def pause(db: AsyncSession, request: ServiceRequest, now: datetime, reason: str)
     if request.sla_paused_at is not None or not _clock_running(request):
         return False
     request.sla_paused_at = now
-    db.add(
-        SlaEvent(
-            organization_id=request.organization_id,
-            service_request_id=request.id,
-            kind=SlaEventKind.PAUSED,
-            occurred_at=now,
-            data={"reason": reason},
-        )
-    )
+    db.add(event(request, SlaEventKind.PAUSED, now, {"reason": reason}))
     return True
 
 
@@ -58,15 +84,7 @@ async def resume(db: AsyncSession, request: ServiceRequest, now: datetime, reaso
         request.sla_due_at = _shift(calendar, paused_at, request.sla_due_at, now)
         if request.sla_at_risk_at is not None:
             request.sla_at_risk_at = _shift(calendar, paused_at, request.sla_at_risk_at, now)
-    db.add(
-        SlaEvent(
-            organization_id=request.organization_id,
-            service_request_id=request.id,
-            kind=SlaEventKind.RESUMED,
-            occurred_at=now,
-            data={"reason": reason},
-        )
-    )
+    db.add(event(request, SlaEventKind.RESUMED, now, {"reason": reason}))
     return True
 
 

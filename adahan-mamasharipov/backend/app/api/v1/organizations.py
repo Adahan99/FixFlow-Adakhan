@@ -1,7 +1,9 @@
 """Organization settings, staff roles and audit feed (ORG-01, ORG-04, ORG-05)."""
 
 import uuid
+from datetime import date, datetime, time, timedelta
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import delete, func, select
@@ -242,13 +244,33 @@ async def list_audit_events(
     pg: Pagination,
     action: Annotated[str | None, Query(max_length=100)] = None,
     entity_type: Annotated[str | None, Query(max_length=100)] = None,
+    actor_id: uuid.UUID | None = None,
+    date_from: Annotated[date | None, Query(description="local date, inclusive")] = None,
+    date_to: Annotated[date | None, Query(description="local date, inclusive")] = None,
 ):
-    """Read-only audit feed of the current organization (ORG-05)."""
+    """Read-only audit feed of the current organization (ORG-05, REPORT-06)."""
     base = select(AuditEvent).where(AuditEvent.organization_id == ctx.organization_id)
     if action:
         base = base.where(AuditEvent.action == action)
     if entity_type:
         base = base.where(AuditEvent.entity_type == entity_type)
+    if actor_id:
+        base = base.where(AuditEvent.actor_id == actor_id)
+    if date_from or date_to:
+        tz = ZoneInfo(
+            (
+                await db.execute(
+                    select(Organization.timezone).where(Organization.id == ctx.organization_id)
+                )
+            ).scalar_one()
+        )
+        if date_from:
+            base = base.where(
+                AuditEvent.created_at >= datetime.combine(date_from, time(), tzinfo=tz)
+            )
+        if date_to:
+            end = datetime.combine(date_to + timedelta(days=1), time(), tzinfo=tz)
+            base = base.where(AuditEvent.created_at < end)
     total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
     rows = (
         await db.execute(

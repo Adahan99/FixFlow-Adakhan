@@ -29,17 +29,24 @@ async def escalate_overdue(db: AsyncSession, now: datetime) -> int:
                 ServiceRequest.status.not_in(FINISHED),
             )
             .values(escalated_at=now)
-            .returning(ServiceRequest.id, ServiceRequest.organization_id, ServiceRequest.title)
+            .returning(
+                ServiceRequest.id,
+                ServiceRequest.organization_id,
+                ServiceRequest.title,
+                ServiceRequest.sla_due_at,
+            )
         )
     ).all()
     staff: dict = {}
-    for request_id, org_id, title in claimed:
+    for request_id, org_id, title, due_at in claimed:
         db.add(
             SlaEvent(
                 organization_id=org_id,
                 service_request_id=request_id,
                 kind=SlaEventKind.ESCALATED,
                 occurred_at=now,
+                due_at=due_at,
+                sla_status="OVERDUE",
                 data={},
             )
         )

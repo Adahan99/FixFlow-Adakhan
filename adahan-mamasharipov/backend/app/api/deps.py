@@ -1,7 +1,7 @@
 """Request context: authentication and explicit organization scoping (AUTH-03, ROLE-02/04)."""
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated
 
 import jwt
@@ -32,18 +32,16 @@ class OrgContext:
     session: AuthSession
     membership: OrganizationMembership
     ip: str | None
+    # Plain-value snapshots: a rollback expires the ORM objects above, and reading an expired
+    # attribute from async code raises MissingGreenlet (e.g. after a lost duplicate insert).
+    organization_id: uuid.UUID = field(init=False)
+    role: Role = field(init=False)
+    user_id: uuid.UUID = field(init=False)
 
-    @property
-    def organization_id(self) -> uuid.UUID:
-        return self.membership.organization_id
-
-    @property
-    def role(self) -> Role:
-        return self.membership.role
-
-    @property
-    def user_id(self) -> uuid.UUID:
-        return self.user.id
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "organization_id", self.membership.organization_id)
+        object.__setattr__(self, "role", self.membership.role)
+        object.__setattr__(self, "user_id", self.user.id)
 
 
 def client_ip(request: Request) -> str | None:

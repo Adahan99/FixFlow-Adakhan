@@ -60,7 +60,10 @@ class SlaOut(BaseModel):
     at_risk_at: datetime | None
     status: str | None
     budget_minutes: int
+    # Signed working minutes until due (negative = overdue); null once finished (SLA-04).
+    remaining_minutes: int | None = None
     paused: bool = False  # True while an estimate awaits approval (SLA-03)
+    escalated_at: datetime | None = None  # set once by the escalation command (SLA-06)
 
 
 class RequestSummary(BaseModel):

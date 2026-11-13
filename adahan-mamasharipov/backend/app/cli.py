@@ -1,7 +1,8 @@
 """Operator commands that need no HTTP session.
 
 python -m app.cli disable-user someone@example.com
-python -m app.cli escalate-overdue [--as-of 2026-11-20T09:00:00+06:00]
+python -m app.cli sla-escalate [--as-of 2026-11-20T09:00:00+06:00]   (alias: escalate-overdue)
+python -m app.cli generate-maintenance [--as-of 2026-11-30]
 """
 
 import argparse
@@ -44,16 +45,40 @@ async def _escalate(as_of: str | None) -> int:
     return 0
 
 
+async def _generate(as_of: str | None) -> int:
+    from datetime import date
+
+    from app.core.clock import utcnow
+    from app.services.maintenance import generate
+
+    day = date.fromisoformat(as_of) if as_of else utcnow().date()
+    async with AsyncSessionLocal() as db:
+        count = await generate(db, day)
+    await engine.dispose()
+    print(f"Generated {count} maintenance request(s) up to {day}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("disable-user", help="disable an account and revoke its sessions")
     p.add_argument("email")
-    e = sub.add_parser("escalate-overdue", help="create SLA escalations once (SLA-06/07)")
+    e = sub.add_parser(
+        "sla-escalate",
+        aliases=["escalate-overdue"],
+        help="notify staff once per overdue request (SLA-06/07)",
+    )
     e.add_argument("--as-of", help="ISO instant with offset; defaults to now")
+    g = sub.add_parser(
+        "generate-maintenance", help="create requests for due maintenance occurrences (PM-02)"
+    )
+    g.add_argument("--as-of", help="YYYY-MM-DD, inclusive; defaults to today (UTC)")
     args = parser.parse_args()
-    if args.command == "escalate-overdue":
+    if args.command in ("sla-escalate", "escalate-overdue"):
         return asyncio.run(_escalate(args.as_of))
+    if args.command == "generate-maintenance":
+        return asyncio.run(_generate(args.as_of))
     return asyncio.run(_disable(args.email))
 
 
