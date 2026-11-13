@@ -47,7 +47,24 @@ section will then describe behavior and verification.
 | List search | `q` matches request id (exact or prefix), title and property address; `%` and `_` are literal. Page size is capped at 100. Technician filter = technician profile with an active visit. | REQ-04. |
 | Files | Content is decoded with Pillow (JPEG/PNG/WebP only, ≤10 MiB, ≤8000 px per side); the declared type and client file name are ignored; keys are server generated; bytes are written atomically before the DB row and removed on failure; download only through the authenticated endpoint and only for requests the caller can see. | COMM-05/06, SEC-04. |
 
-## 4. Trade-offs recorded so far
+## 4. Scheduling and assignments (phase 4)
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Who decides overlaps | Only PostgreSQL: `EXCLUDE USING gist (technician_profile_id WITH =, tstzrange(start_at, end_at, '[)') WITH &&) WHERE status IN (SCHEDULED, ACCEPTED, IN_PROGRESS, BLOCKED)`. SQLSTATE 23P01 → 409 `SCHEDULE_CONFLICT`. The application never reads-then-writes to detect conflicts; `has_conflict` in the candidate list is informational only. | SCHED-03/04, SEC-07. Verified with concurrent requests through two uvicorn worker processes. |
+| One transaction | `POST /assignments` runs the `TRIAGED → SCHEDULED` compare-and-set, the suitability checks, the assignment insert (where the EXCLUDE is evaluated), the technician notification, the status history and audit events, then commits once (inside the idempotency wrapper). A refused call leaves nothing behind. | SCHED-05, API-05. |
+| Suitability rules (application-level) | Technician profile active, member of the organization with role TECHNICIAN and an active account, **all** required category skills, visit inside availability, not overlapping time off, window rules (end > start, ≥ 30 min, not in the past). Distinct error codes: `TECHNICIAN_INACTIVE`, `INVALID_TECHNICIAN`, `MISSING_SKILLS`, `OUTSIDE_AVAILABILITY`, `TECHNICIAN_ON_TIME_OFF`, `INVALID_TIME_WINDOW`, `VISIT_TOO_SHORT`, `VISIT_IN_THE_PAST`. | SCHED-01/02, ROLE-05. |
+| Availability semantics | Weekly intervals in organization-local time; a visit must fit inside **one** interval of **one** local day (a visit across the lunch gap or over midnight is refused). | Strictest reading of "must fall into availability". |
+| Timezone context | The organization timezone at planning time is stored on the assignment. | DATA-03. |
+| Idempotency | `Idempotency-Key` on create (scope `assignments.create`) and on reschedule (scope per assignment). Same key + payload → original response (`Idempotent-Replayed: true`); different payload → 409; a failed attempt does not consume the key. | API-03. |
+| Decline / unassign | Existing lifecycle transitions: the assignment row becomes `DECLINED` (technician) or `CANCELED` (dispatcher) with the reason and is never deleted; the request returns to `TRIAGED`; the slot is free for others; a new assignment is a new row. There is no assignment delete endpoint. | LIFE-03, SCHED-06. |
+| Reschedule | Allowed only while the request is `SCHEDULED` (technician has not accepted). Old row → `CANCELED` (kept), new row `SCHEDULED`, same transaction; the old slot may overlap the new one. After acceptance the dispatcher must unassign first (`ACCEPTED → SCHEDULED` does not exist in the lifecycle). Both technicians are notified if the technician changes. | SCHED-05/06 vs. LIFE-01 table. |
+| Roles | Technician profile + skills: `ORG_ADMIN`. Availability, time off, assignments, candidates, timeline: `ORG_ADMIN` and `DISPATCHER`. | ORG-01, SCHED-05. |
+| Candidate list | Every active technician of the organization with `eligible`, `has_skills`, `missing_skills`, `is_available`, `on_time_off`, `has_conflict`, `load_minutes` (active visit minutes on the visit's local day) and human-readable `reasons`; ordered eligible first, then lower load, then name; filters `eligible`, `q`, `include_inactive`, pagination. The request's own current visit is not a conflict. | SCHED-05. |
+| Timeline | `GET /schedule?from_date&days=1..7` (organization-local days): per technician availability windows, time off, visits with statuses, assigned/available minutes and utilization; a visit that no longer fits availability or overlaps time off (because those were edited later) is flagged `OUTSIDE_AVAILABILITY` / `DURING_TIME_OFF`. Declined and canceled visits are not drawn. | SCHED-07. |
+| Deactivated technician | Keeps history and existing visits, but cannot be assigned; their time-off and availability stay editable. | ROLE-05, DATA-06. |
+
+## 5. Trade-offs recorded so far
 
 1. **DB-backed sessions vs. stateless JWT** — one indexed lookup per request in exchange for instant
    revocation.

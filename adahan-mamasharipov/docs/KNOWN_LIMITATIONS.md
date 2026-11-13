@@ -3,16 +3,16 @@
 Honest status of unfinished or weak areas (DOC-04, SEC-09). This file is rewritten at the end of
 every phase; anything not listed as done in `docs/VERIFICATION.md` should be treated as unfinished.
 
-## Open requirements (as of phase 3)
+## Open requirements (as of phase 4)
 
 Done and tested: organization settings, working hours, holidays, skills, categories, properties,
 equipment, request creation/list/detail/triage, the lifecycle state machine, image upload/download,
-SLA deadlines. Still open:
+SLA deadlines, technician profiles, availability, assignments, candidates and the technician timeline. Still open:
 
 | Area | Status |
 | --- | --- |
-| Assignment creation, candidates, availability/time-off checks, reschedule (SCHED-02/05/06/07) | Database guarantees exist and are tested; **no endpoints**. Until then `TRIAGED → SCHEDULED` cannot happen through the API. |
-| Technician profiles, skills and availability APIs (ORG-01, SCHED-01) | Tables only. |
+| Scheduling edge cases | A visit cannot span midnight or the gap between two availability intervals of one day (by design). Reschedule after the technician accepted requires unassigning first. Organization holidays are not applied to technician availability (only to SLA time). |
+| Technician self-service | Technicians cannot view or edit their own availability/time off through the API (staff manage it). |
 | Estimates, approval, SLA pause (EST, SLA-03) | Tables only; the start-blocking rule (EST-04) is implemented and tested against hand-made rows. |
 | Inventory and material usage (INV) | Tables only. The completion check does not verify materials beyond the explicit `materials_confirmed` flag (see PRODUCT_DECISIONS). |
 | SLA escalation job/CLI and overdue queue (SLA-06/07) | Not implemented. |
