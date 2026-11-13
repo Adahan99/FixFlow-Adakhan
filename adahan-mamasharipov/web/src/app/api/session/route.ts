@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import type { TokenResponse } from "@/lib/types";
 import { COOKIE } from "@/lib/server/config";
+import { rejectCrossOrigin } from "@/lib/server/csrf";
 import {
   backend,
   clearSessionCookies,
@@ -31,6 +32,8 @@ export async function GET() {
 
 /** Login: the Next server exchanges credentials for tokens and keeps them in httpOnly cookies. */
 export async function POST(req: NextRequest) {
+  const rejected = rejectCrossOrigin(req);
+  if (rejected) return rejected;
   const body = await req.text();
   const res = await backend("/auth/login", {
     method: "POST",
@@ -55,7 +58,9 @@ export async function POST(req: NextRequest) {
   return out;
 }
 
-export async function DELETE() {
+export async function DELETE(req: NextRequest) {
+  const rejected = rejectCrossOrigin(req);
+  if (rejected) return rejected;
   const jar = await cookies();
   const access = jar.get(COOKIE.access)?.value;
   const refresh = jar.get(COOKIE.refresh)?.value;

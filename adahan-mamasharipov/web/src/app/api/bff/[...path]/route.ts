@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { COOKIE } from "@/lib/server/config";
+import { rejectCrossOrigin } from "@/lib/server/csrf";
 import { backend, clearSessionCookies, refreshTokens, setSessionCookies } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,8 @@ const FORWARD_RESPONSE = ["content-type", "content-disposition", "cache-control"
  * once on 401 and forwards the active organization (explicit header from the page, else cookie).
  */
 async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
+  const rejected = rejectCrossOrigin(req); // SEC-03: before any cookie is read or the API is called
+  if (rejected) return rejected;
   const { path } = await ctx.params;
   const jar = await cookies();
   let access = jar.get(COOKIE.access)?.value;
