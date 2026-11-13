@@ -28,7 +28,26 @@ section will then describe behavior and verification.
 | Enums | Stored as `VARCHAR` + `CHECK` (not PostgreSQL enum types). | Adding a value is a plain constraint migration; avoids the enum/ORM drift that broke the legacy schema. |
 | E-mail validation | Pydantic `EmailStr`; reserved TLDs such as `.test` are rejected, so demo accounts use `example.com`. | Found while verifying the seed. |
 
-## 3. Trade-offs recorded so far
+## 3. Requests and lifecycle (phase 3)
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| Single transition table | `app/services/lifecycle.py::TRANSITIONS` is the only definition of allowed transitions, roles, ownership rule and reason requirement. `POST /requests/{id}/transitions` and (later) assignment creation both call `apply_transition`. | LIFE-01..07, one place to audit. |
+| Atomicity | `UPDATE ... WHERE id AND organization_id AND status = :expected RETURNING`; zero rows → 409 `INVALID_TRANSITION`. History row, audit event, assignment update, notes, notifications and SLA event are in the same transaction. | LIFE-08, API-05; two racing transitions → exactly one wins. |
+| Error semantics | Not visible to the caller (other customer's/organization's request, technician without a visit) → 404. Visible but the pair does not exist → 409 `INVALID_TRANSITION`. Pair exists but not for this role → 403 `INSUFFICIENT_ROLE`. Missing reason → 400 `REASON_REQUIRED`. | Hide existence, stay machine-readable. |
+| `TRIAGED → SCHEDULED` | Exists in the table but is `internal`: the generic endpoint answers 409 with a hint; it is performed by creating an assignment (next phase). | LIFE-02: needs a valid slot and a suitable technician. |
+| "Materials correctly accounted" (LIFE-05) | The technician must send `materials_confirmed=true` (an explicit statement that all used materials are recorded, "none used" is valid), together with a summary of at least 20 characters and at least one completion photo. | The document does not define a stricter check; this is the strictest one that does not invent data. |
+| Completion summary / unblock note | Stored as a work note (`PUBLIC` for the summary so the customer sees it, `INTERNAL` for the unblock resolution) and in the status history. | COMM-01/02, LIFE-04/05. |
+| Estimates and start (EST-04) | Start is refused while an estimate is `AWAITING_APPROVAL` **or** `REJECTED` (a rejected estimate must be replaced or withdrawn first). | Strictest reading of EST-04. |
+| Declining technician | The assignment becomes `DECLINED` (history kept, slot freed by the exclusion constraint) and the technician no longer sees the task. The transition response therefore carries `request: null` for them. | LIFE-03, SCHED-06, ROLE-03. |
+| Who creates requests | Only customers, for properties linked to them. Images (max 3, serialized with a row lock) are uploaded right after creation via `POST /requests/{id}/files`. | REQ-01/03, ASSET-03. |
+| Reasons optional | Customer cancel (`SUBMITTED`), customer close, `triage`, `retriage`. Required everywhere else the document names a reason. | LIFE-06/07. |
+| Notifications written now | decline → staff, complete → customer, reopen → staff, unassign/cancel of a visit → technician. | COMM-03. |
+| SLA arithmetic | `due_at` and `at_risk_at` are computed at creation from the organization calendar (default Mon-Fri 09:00-18:00, holidays excluded) and stored; status is derived on read (`ON_TRACK`/`AT_RISK` at ≤25% of the budget/`OVERDUE`) and frozen at completion. Priority change recomputes remaining time = new budget − working time already used. Changing working hours later does not rewrite existing requests. Pausing during estimate approval arrives with the estimates phase. | SLA-01/02/04/05. |
+| List search | `q` matches request id (exact or prefix), title and property address; `%` and `_` are literal. Page size is capped at 100. Technician filter = technician profile with an active visit. | REQ-04. |
+| Files | Content is decoded with Pillow (JPEG/PNG/WebP only, ≤10 MiB, ≤8000 px per side); the declared type and client file name are ignored; keys are server generated; bytes are written atomically before the DB row and removed on failure; download only through the authenticated endpoint and only for requests the caller can see. | COMM-05/06, SEC-04. |
+
+## 4. Trade-offs recorded so far
 
 1. **DB-backed sessions vs. stateless JWT** — one indexed lookup per request in exchange for instant
    revocation.

@@ -3,26 +3,28 @@
 Honest status of unfinished or weak areas (DOC-04, SEC-09). This file is rewritten at the end of
 every phase; anything not listed as done in `docs/VERIFICATION.md` should be treated as unfinished.
 
-## Open requirements (as of phase 2)
+## Open requirements (as of phase 3)
 
-Phases 1-2 delivered infrastructure, the data model, authentication, organization isolation,
-audit and idempotency. The legacy business endpoints were **deleted** (their implementation was
-incorrect) and are rebuilt phase by phase; until then they do not exist:
+Done and tested: organization settings, working hours, holidays, skills, categories, properties,
+equipment, request creation/list/detail/triage, the lifecycle state machine, image upload/download,
+SLA deadlines. Still open:
 
 | Area | Status |
 | --- | --- |
-| Service requests, lifecycle, triage (REQ, LIFE) | API not rebuilt yet; tables and constraints exist. |
-| Assignments, availability, candidates (SCHED) | Database guarantees exist and are tested (no overlap, 30 min, one active visit); no endpoints yet. |
-| Estimates, inventory, materials (EST, INV) | Tables only. |
-| SLA, escalation, CLI (SLA) | Tables (`sla_events`) only; no calculation. |
-| Maintenance plans (PM) | Table + uniqueness (plan, event date) only. |
-| Notes, files, notifications (COMM) | Tables only; no upload/download endpoints. |
-| Reports, live updates (REPORT, API-06) | Not implemented (legacy placeholder endpoint removed). |
-| Org working hours/holidays, technician profiles/skills APIs (ORG-01/02, SCHED-01) | Tables only. |
+| Assignment creation, candidates, availability/time-off checks, reschedule (SCHED-02/05/06/07) | Database guarantees exist and are tested; **no endpoints**. Until then `TRIAGED → SCHEDULED` cannot happen through the API. |
+| Technician profiles, skills and availability APIs (ORG-01, SCHED-01) | Tables only. |
+| Estimates, approval, SLA pause (EST, SLA-03) | Tables only; the start-blocking rule (EST-04) is implemented and tested against hand-made rows. |
+| Inventory and material usage (INV) | Tables only. The completion check does not verify materials beyond the explicit `materials_confirmed` flag (see PRODUCT_DECISIONS). |
+| SLA escalation job/CLI and overdue queue (SLA-06/07) | Not implemented. |
+| Maintenance plans (PM) | Table + uniqueness only; equipment page does not yet show the next planned service (ASSET-05). |
+| Notes API, notification read/list API (COMM-01..04), timeline (COMM-07) | Notes/notifications are written by lifecycle actions, but there are no endpoints to post notes or list/read notifications; request details already include notes, history and files. |
+| Reports, live updates (REPORT, API-06) | Not implemented. |
+| Feedback / ratings (WEB-02) | Table only. |
+| Changing working hours or holidays | Existing requests keep the deadline computed at creation. |
 | Web screens | Legacy pages still call removed endpoints and will not work until the web phase. |
 | Android app (MOB-*) | Skeleton only; no offline sync, photos or conflict handling. |
 | `flutter build apk --debug` (MOB-10) | Not verified: Android SDK/JDK not installed on the development machine. |
-| Seed data (SEED-01..03) | Minimal demo set only (2 organizations, 6 users); required volumes come later. |
+| Seed data (SEED-01..03) | Minimal demo set only; required volumes come later. |
 
 ## Security / reliability risks (SEC-09)
 
