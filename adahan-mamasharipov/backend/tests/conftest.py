@@ -19,7 +19,7 @@ _raw_url = os.environ.get("TEST_DATABASE_URL")
 if not _raw_url:
     pytest.exit(
         "TEST_DATABASE_URL is required, e.g. "
-        "postgresql+asyncpg://fixflow:fixflow_dev_password@localhost:5432/fixflow_test",
+        "postgresql+asyncpg://USER:PASSWORD@localhost:5432/fixflow_test",
         returncode=2,
     )
 

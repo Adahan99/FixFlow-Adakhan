@@ -114,7 +114,10 @@ class AuditEvent(Base, IdMixin):
     """
 
     __tablename__ = "audit_events"
-    __table_args__ = (Index("ix_audit_org_created", "organization_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_audit_org_created", "organization_id", "created_at"),
+        Index("ix_audit_org_action_created", "organization_id", "action", "created_at"),
+    )
 
     organization_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
     actor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)

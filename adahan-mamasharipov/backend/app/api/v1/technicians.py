@@ -34,6 +34,7 @@ from app.services.audit import record_audit
 router = APIRouter(prefix="/technicians", tags=["Technicians"])
 Staff = Annotated[OrgContext, Depends(require_roles(Role.ORG_ADMIN, Role.DISPATCHER))]
 AdminOnly = Annotated[OrgContext, Depends(require_roles(Role.ORG_ADMIN))]
+TechnicianOnly = Annotated[OrgContext, Depends(require_roles(Role.TECHNICIAN))]
 
 
 async def _profile(
@@ -206,6 +207,37 @@ async def create_technician(data: TechnicianCreate, ctx: AdminOnly, db: DB):
     return await _one(db, ctx, profile)
 
 
+async def _own_profile(db, ctx: OrgContext) -> TechnicianProfile:
+    profile = (
+        await db.execute(
+            select(TechnicianProfile).where(
+                TechnicianProfile.organization_id == ctx.organization_id,
+                TechnicianProfile.user_id == ctx.user_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if profile is None:
+        raise NotFoundError("Technician profile")
+    return profile
+
+
+# Technician self-service reads for the Android app (MOB-02). Declared before the
+# ``/{technician_id}`` routes so that "me" is never parsed as an id.
+@router.get("/me", response_model=TechnicianOut)
+async def get_own_profile(ctx: TechnicianOnly, db: DB):
+    return await _one(db, ctx, await _own_profile(db, ctx))
+
+
+@router.get("/me/availability", response_model=AvailabilitySet)
+async def get_own_availability(ctx: TechnicianOnly, db: DB):
+    return await _availability_of(db, ctx, await _own_profile(db, ctx))
+
+
+@router.get("/me/time-off", response_model=Page[TimeOffOut])
+async def list_own_time_off(ctx: TechnicianOnly, db: DB, pg: Pagination):
+    return await _time_off_page(db, ctx, await _own_profile(db, ctx), pg)
+
+
 @router.get("/{technician_id}", response_model=TechnicianOut)
 async def get_technician(technician_id: uuid.UUID, ctx: Staff, db: DB):
     return await _one(db, ctx, await _profile(db, ctx, technician_id))
@@ -284,9 +316,7 @@ async def set_skills(technician_id: uuid.UUID, data: SkillsSet, ctx: AdminOnly, 
     return await _one(db, ctx, profile)
 
 
-@router.get("/{technician_id}/availability", response_model=AvailabilitySet)
-async def get_availability(technician_id: uuid.UUID, ctx: Staff, db: DB):
-    profile = await _profile(db, ctx, technician_id)
+async def _availability_of(db, ctx: OrgContext, profile: TechnicianProfile) -> AvailabilitySet:
     rows = (
         await db.execute(
             select(TechnicianAvailability)
@@ -303,6 +333,11 @@ async def get_availability(technician_id: uuid.UUID, ctx: Staff, db: DB):
             for r in rows  # type: ignore[list-item]
         ]
     )
+
+
+@router.get("/{technician_id}/availability", response_model=AvailabilitySet)
+async def get_availability(technician_id: uuid.UUID, ctx: Staff, db: DB):
+    return await _availability_of(db, ctx, await _profile(db, ctx, technician_id))
 
 
 @router.put("/{technician_id}/availability", response_model=AvailabilitySet)
@@ -341,9 +376,9 @@ async def set_availability(technician_id: uuid.UUID, data: AvailabilitySet, ctx:
     return data
 
 
-@router.get("/{technician_id}/time-off", response_model=Page[TimeOffOut])
-async def list_time_off(technician_id: uuid.UUID, ctx: Staff, db: DB, pg: Pagination):
-    profile = await _profile(db, ctx, technician_id)
+async def _time_off_page(
+    db, ctx: OrgContext, profile: TechnicianProfile, pg: Pagination
+) -> Page[TimeOffOut]:
     base = select(TechnicianTimeOff).where(
         TechnicianTimeOff.organization_id == ctx.organization_id,
         TechnicianTimeOff.technician_profile_id == profile.id,
@@ -360,6 +395,11 @@ async def list_time_off(technician_id: uuid.UUID, ctx: Staff, db: DB, pg: Pagina
         page=pg.page,
         page_size=pg.page_size,
     )
+
+
+@router.get("/{technician_id}/time-off", response_model=Page[TimeOffOut])
+async def list_time_off(technician_id: uuid.UUID, ctx: Staff, db: DB, pg: Pagination):
+    return await _time_off_page(db, ctx, await _profile(db, ctx, technician_id), pg)
 
 
 @router.post("/{technician_id}/time-off", response_model=TimeOffOut, status_code=201)

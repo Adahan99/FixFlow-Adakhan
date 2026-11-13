@@ -61,8 +61,11 @@ Password for all demo accounts: `Demo-Pass-123!` (disposable, demo-only).
 ## 4. Mobile Android Application
 
 ### Local API Connection
-- **Android Emulator**: Uses `http://10.0.2.2:8000/api/v1` by default.
-- **Physical Device**: Set your computer's LAN IP (e.g. `http://192.168.1.50:8000/api/v1`) in the app settings.
+The API URL is fixed at build time with `--dart-define=API_BASE_URL=...` (no secrets are built into the APK).
+- **Android Emulator**: default `http://10.0.2.2:8000/api/v1` (the host machine as seen from the emulator).
+- **Physical Device**: build with your computer's LAN address, e.g.
+  `flutter build apk --debug --dart-define=API_BASE_URL=http://192.168.1.50:8000/api/v1`.
+  CORS does not apply to the native app, so no backend change is needed.
 
 ### Building APK
 ```bash

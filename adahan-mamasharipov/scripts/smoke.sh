@@ -11,15 +11,16 @@ if [ "$READY_STATUS" != "200" ]; then
 fi
 echo "Backend is ready (HTTP 200)."
 
-echo ">>> [Smoke] Attempting authentication with customer credentials..."
+echo ">>> [Smoke] Signing in as the demo-only seed customer..."
 LOGIN_RESP=$(curl -s -X POST "${API_URL}/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"email":"customer@fixflow.com","password":"Password123!"}')
+  -d "{\"email\":\"${SMOKE_EMAIL:-customer@apex.example.com}\",\"password\":\"${SMOKE_PASSWORD:-Demo-Pass-123!}\"}")
 
 TOKEN=$(echo "$LOGIN_RESP" | grep -o '"access_token":"[^"]*' | cut -d'"' -f4 || echo "")
-ORG_ID=$(echo "$LOGIN_RESP" | grep -o '"active_organization_id":"[^"]*' | cut -d'"' -f4 || echo "")
+# Organization of the first membership (the seed customer has exactly one).
+ORG_ID=$(echo "$LOGIN_RESP" | grep -o '"organization_id":"[^"]*' | head -n 1 | cut -d'"' -f4 || echo "")
 
-if [ -z "$TOKEN" ]; then
+if [ -z "$TOKEN" ] || [ -z "$ORG_ID" ]; then
   echo "ERROR: Failed to authenticate customer user. Response: $LOGIN_RESP"
   exit 1
 fi
@@ -28,7 +29,7 @@ echo "Authenticated customer successfully."
 echo ">>> [Smoke] Testing expected permission rejection (Customer accessing Admin-only Audit endpoint)..."
 FORBIDDEN_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${API_URL}/audit" \
   -H "Authorization: Bearer ${TOKEN}" \
-  -H "X-Organization-ID: ${ORG_ID}" || echo "000")
+  -H "X-Organization-Id: ${ORG_ID}" || echo "000")
 
 if [ "$FORBIDDEN_STATUS" != "403" ]; then
   echo "ERROR: Expected HTTP 403 Forbidden for customer accessing /audit, but got $FORBIDDEN_STATUS"

@@ -1,52 +1,59 @@
-export type Role = "CUSTOMER" | "DISPATCHER" | "ADMIN" | "TECHNICIAN";
+// Single set of API types, generated from the backend OpenAPI schema (`bun run gen:api`).
+import type { components } from "@/lib/api-types";
 
-export type RequestPriority = "LOW" | "NORMAL" | "HIGH";
+type S = components["schemas"];
 
-export type RequestStatus =
-  | "SUBMITTED"
-  | "TRIAGED"
-  | "SCHEDULED"
-  | "ACCEPTED"
-  | "IN_PROGRESS"
-  | "BLOCKED"
-  | "COMPLETED"
-  | "CLOSED"
-  | "CANCELED"
-  | "REOPENED";
+export type Role = S["Role"];
+export type RequestStatus = S["RequestStatus"];
+export type Priority = S["Priority"];
+export type RequestSummary = S["RequestSummary"];
+export type RequestDetail = S["RequestDetail"];
+export type RequestCreate = S["RequestCreate"];
+export type AllowedAction = S["AllowedAction"];
+export type SlaOut = S["SlaOut"];
+export type MembershipOut = S["MembershipOut"];
+export type UserOut = S["UserOut"];
+export type TokenResponse = S["TokenResponse"];
+export type NoteOut = S["NoteOut"];
+export type FileOut = S["FileOut"];
+export type EstimateOut = S["EstimateOut"];
+export type EstimateBrief = S["EstimateBrief"];
+export type EstimateIn = S["EstimateIn"];
+export type Candidate = S["Candidate"];
+export type Timeline = S["Timeline"];
+export type TimelineTechnician = S["TimelineTechnician"];
+export type TimelineAssignment = S["TimelineAssignment"];
+export type NotificationOut = S["NotificationOut"];
+export type PropertyOut = S["PropertyOut"];
+export type AssetOut = S["AssetOut"];
+export type AssetDetail = S["AssetDetail"];
+export type CategoryOut = S["CategoryOut"];
+export type SkillOut = S["SkillOut"];
+export type TechnicianOut = S["TechnicianOut"];
+export type TimeOffOut = S["TimeOffOut"];
+export type MemberOut = S["MemberOut"];
+export type HolidayOut = S["HolidayOut"];
+export type InventoryItemOut = S["InventoryItemOut"];
+export type PlanOut = S["PlanOut"];
+export type AuditEventOut = S["AuditEventOut"];
+export type SummaryReport = S["SummaryReport"];
+export type DailyReport = S["DailyReport"];
+export type DistributionReport = S["DistributionReport"];
+export type UtilizationReport = S["UtilizationReport"];
+export type FinancialsReport = S["FinancialsReport"];
+export type AssignmentStatus = S["AssignmentStatus"];
+export type OrganizationOut = S["OrganizationOut"];
 
-export type SLAStatus = "ON_TRACK" | "AT_RISK" | "OVERDUE";
-
-export interface User {
-  id: string;
-  email: string;
-  full_name: string;
-  is_active: boolean;
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  page_size: number;
 }
 
-export interface ServiceRequest {
-  id: string;
-  organization_id: string;
-  customer_id: string;
-  category_id: string;
-  property_id: string;
-  asset_id?: string | null;
-  title: string;
-  description: string;
-  priority: RequestPriority;
-  status: RequestStatus;
-  sla_status: SLAStatus;
-  sla_budget_hours: number;
-  sla_deadline?: string | null;
-  triage_notes?: string | null;
-  duplicate_of_id?: string | null;
-  created_at: string;
-  updated_at: string;
+/** Browser-visible session, returned by `GET /api/session` (no tokens). */
+export interface SessionInfo {
+  user: UserOut;
+  memberships: MembershipOut[];
+  current: MembershipOut;
 }
-
-export interface AuthState {
-  user: User | null;
-  token: string | null;
-  activeOrgId: string | null;
-  activeRole: Role | null;
-}
-

@@ -1,7 +1,8 @@
 """Evidence image storage (COMM-05, COMM-06, SEC-04).
 
 * the declared content type and the client file name are never trusted: the bytes are decoded
-  with Pillow and the real format/size are recorded;
+  with Pillow (verify + full load), the pixel count and side length are limited, and the image
+  is re-encoded so EXIF/metadata (e.g. GPS position) are not stored or served;
 * bytes are written to a temporary name and atomically renamed, the DB row is inserted only
   afterwards, and the file is removed if anything fails -> no orphan files, no half-records;
 * storage keys are generated server-side (``<org>/<uuid>.<ext>``): path traversal is impossible.
@@ -16,7 +17,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import UploadFile
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -65,6 +66,30 @@ async def _read_limited(upload: UploadFile) -> bytes:
     if not buffer:
         raise BusinessRuleError("The uploaded file is empty", "EMPTY_FILE")
     return bytes(buffer)
+
+
+def _sanitize(data: bytes) -> tuple[bytes, str, str, int, int]:
+    """Validates and re-encodes; returns (bytes, content_type, extension, width, height)."""
+    content_type, ext, _, _ = _inspect(data)
+    with Image.open(io.BytesIO(data)) as source:
+        source.load()
+        fmt = source.format
+        image = ImageOps.exif_transpose(source)  # keep the visible orientation, drop the tag
+        if fmt == "JPEG" and image.mode not in ("RGB", "L"):
+            image = image.convert("RGB")
+        out = io.BytesIO()
+        # No exif/pnginfo/icc arguments are passed, so metadata is not written.
+        if fmt == "JPEG":
+            image.save(out, format="JPEG", quality=90)
+        elif fmt == "PNG":
+            image.save(out, format="PNG")
+        else:
+            image.save(out, format="WEBP", quality=90)
+        width, height = image.size
+    clean = out.getvalue()
+    if len(clean) > settings.MAX_UPLOAD_SIZE_BYTES:
+        raise FixFlowAPIException(413, "PAYLOAD_TOO_LARGE", "Image is too large after processing")
+    return clean, content_type, ext, width, height
 
 
 def _inspect(data: bytes) -> tuple[str, str, int, int]:
@@ -117,8 +142,12 @@ async def store_image(
     kind: FileKind,
     upload: UploadFile,
     client_command_id: uuid.UUID | None,
+    note_id: uuid.UUID | None = None,
 ) -> tuple[EvidenceFile, bool]:
-    """Returns (row, created). A repeated ``client_command_id`` returns the original row."""
+    """Returns (row, created). A repeated ``client_command_id`` returns the original row.
+
+    ``sha256`` is the digest of the *uploaded* bytes: it identifies a retried upload even though
+    the stored file is the re-encoded image."""
     data = await _read_limited(upload)
     digest = hashlib.sha256(data).hexdigest()
 
@@ -132,14 +161,20 @@ async def store_image(
             )
         ).scalar_one_or_none()
         if existing is not None:
-            if existing.sha256 != digest or existing.service_request_id != request.id:
+            if (
+                existing.sha256 != digest
+                or existing.service_request_id != request.id
+                or existing.kind != kind
+                or existing.note_id != note_id
+                or existing.uploaded_by_id != ctx.user_id
+            ):
                 raise ConflictError(
                     "client_command_id was already used with different content",
                     code="IDEMPOTENCY_KEY_REUSED",
                 )
             return existing, False
 
-    content_type, ext, width, height = await asyncio.to_thread(_inspect, data)
+    stored, content_type, ext, width, height = await asyncio.to_thread(_sanitize, data)
 
     if kind == FileKind.REQUEST_IMAGE:
         # Serialize concurrent uploads on the request row so the limit of 3 cannot be exceeded.
@@ -168,7 +203,7 @@ async def store_image(
     file_id = uuid.uuid4()
     storage_key = f"{ctx.organization_id}/{file_id}.{ext}"
     path = path_for(storage_key)
-    await asyncio.to_thread(_write_atomic, path, data)
+    await asyncio.to_thread(_write_atomic, path, stored)
     try:
         row = await _insert_row(
             db,
@@ -178,11 +213,12 @@ async def store_image(
             kind=kind,
             storage_key=storage_key,
             content_type=content_type,
-            size=len(data),
+            size=len(stored),
             width=width,
             height=height,
             digest=digest,
             client_command_id=client_command_id,
+            note_id=note_id,
         )
         await db.commit()
     except BaseException:
@@ -206,11 +242,13 @@ async def _insert_row(
     height: int,
     digest: str,
     client_command_id: uuid.UUID | None,
+    note_id: uuid.UUID | None,
 ) -> EvidenceFile:
     row = EvidenceFile(
         id=file_id,
         organization_id=ctx.organization_id,
         service_request_id=request.id,
+        note_id=note_id,
         uploaded_by_id=ctx.user_id,
         kind=kind,
         original_name="image",  # client names are never stored or used for paths

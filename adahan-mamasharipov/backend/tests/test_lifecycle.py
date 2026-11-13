@@ -257,7 +257,7 @@ async def test_start_is_blocked_by_an_unapproved_estimate(client, world):
                 await db.commit()
         r = await post(client, world.tech, world.org, request_id, S.IN_PROGRESS)
         if expect_block:
-            assert r.status_code == 409 and r.json()["error"]["code"] == "ESTIMATE_BLOCKS_START", (
+            assert r.status_code == 409 and r.json()["error"]["code"] == "ESTIMATE_NOT_APPROVED", (
                 est_status
             )
             assert await status_of(request_id) == S.ACCEPTED
@@ -322,7 +322,7 @@ async def test_history_audit_notes_notifications_and_sla_are_written_with_the_tr
     r = await post(client, world.tech, world.org, request_id, S.COMPLETED, summary=summary)
     assert r.status_code == 200
     body = r.json()["request"]
-    assert body["sla"]["status"] == "ON_TRACK"  # result frozen at completion (SLA-05)
+    assert body["sla"]["status"] == "MET"  # result frozen at completion (SLA-05)
 
     async with AsyncSessionLocal() as db:
         history = (
@@ -347,7 +347,7 @@ async def test_history_audit_notes_notifications_and_sla_are_written_with_the_tr
         notif = (await db.execute(select(Notification))).scalar_one()
         assert (notif.recipient_id, notif.type) == (world.customer_id, NotificationType.COMPLETION)
         sla = (await db.execute(select(SlaEvent).where(SlaEvent.kind == "COMPLETED"))).scalar_one()
-        assert sla.data == {"result": "ON_TRACK"}
+        assert sla.data == {"result": "MET"}
         hist = (await db.execute(select(AssetServiceHistory))).scalar_one()
         assert hist.asset_id == asset and hist.event_type == "SERVICE_COMPLETED"
 
@@ -401,7 +401,7 @@ async def test_a_failure_inside_the_transition_rolls_everything_back(client, wor
     def boom(*args, **kwargs):
         raise RuntimeError("notification backend exploded")
 
-    monkeypatch.setattr("app.services.lifecycle._notify", boom)
+    monkeypatch.setattr("app.services.lifecycle.notify", boom)
     r = await post(client, world.tech, world.org, request_id, S.COMPLETED)
 
     assert r.status_code == 500
@@ -489,4 +489,4 @@ async def test_full_happy_path_through_the_real_api_including_the_photo_upload(c
         "COMPLETED",
         "CLOSED",
     ] or detail["history"][-1]["to_status"] == "CLOSED"
-    assert detail["allowed_actions"] == [] and detail["sla"]["status"] == "ON_TRACK"
+    assert detail["allowed_actions"] == [] and detail["sla"]["status"] == "MET"

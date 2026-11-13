@@ -47,6 +47,7 @@ class MaintenancePlan(TenantModel):
         org_unique("maintenance_plans"),
         org_fk("maintenance_plans", "asset_id", "assets"),
         org_fk("maintenance_plans", "category_id", "service_categories"),
+        Index("ix_maintenance_plans_org_active", "organization_id", "is_active"),
     )
 
     asset_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
@@ -97,6 +98,16 @@ class ServiceRequest(TenantModel):
         Index("ix_requests_org_status", "organization_id", "status"),
         Index("ix_requests_org_created", "organization_id", "created_at"),
         Index("ix_requests_org_sla_due", "organization_id", "sla_due_at"),
+        # SLA filters, overdue queue and escalation scan only running clocks (SLA-04/06, API-07).
+        Index(
+            "ix_requests_org_sla_running",
+            "organization_id",
+            "sla_due_at",
+            "sla_at_risk_at",
+            postgresql_where=text("sla_final_status IS NULL AND sla_paused_at IS NULL"),
+        ),
+        Index("ix_requests_org_priority", "organization_id", "priority"),
+        Index("ix_requests_org_category", "organization_id", "category_id"),
     )
 
     customer_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
@@ -123,6 +134,8 @@ class ServiceRequest(TenantModel):
     sla_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Moment at which the remaining SLA time drops to 25% of the budget (AT_RISK, SLA-04).
     sla_at_risk_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set while an estimate awaits approval: the SLA clock is frozen at this instant (SLA-03).
+    sla_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sla_final_status: Mapped[str | None] = mapped_column(String(16))
     escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -133,6 +146,8 @@ class RequestStatusHistory(TenantModel):
         org_unique("request_status_history"),
         org_fk("request_status_history", "service_request_id", "service_requests"),
         Index("ix_status_history_request_created", "service_request_id", "created_at"),
+        # Completions / reports by period (REPORT-01/02).
+        Index("ix_status_history_org_to_created", "organization_id", "to_status", "created_at"),
     )
 
     service_request_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
@@ -164,6 +179,9 @@ class SlaEvent(TenantModel):
     service_request_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     kind: Mapped[SlaEventKind] = enum_col(SlaEventKind, "sla_event_kind", nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Snapshot after the event (SLA-04): the due instant and status it produced.
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sla_status: Mapped[str | None] = mapped_column(String(16))
     data: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
 
 
@@ -241,6 +259,7 @@ class Estimate(TenantModel):
         org_fk("estimates", "service_request_id", "service_requests"),
         org_fk("estimates", "supersedes_id", "estimates"),
         UniqueConstraint("service_request_id", "version", name="uq_estimates_request_version"),
+        Index("ix_estimates_org_status_decided", "organization_id", "status", "decided_at"),
         check("currency_kgs", f"currency = '{CURRENCY}'"),
         check("labor_non_negative", "labor_minutes >= 0 AND labor_rate_per_hour_tyiyn >= 0"),
         check(
@@ -248,12 +267,19 @@ class Estimate(TenantModel):
             "total_tyiyn = labor_total_tyiyn + materials_total_tyiyn "
             "AND labor_total_tyiyn >= 0 AND materials_total_tyiyn >= 0",
         ),
-        # One open (draft or awaiting-approval) version per request (EST-02).
+        # At most one draft and at most one current (submitted, not superseded) version per
+        # request (EST-02); submitting a new version supersedes the current one atomically.
         Index(
-            "uq_estimates_one_open_per_request",
+            "uq_estimates_one_draft_per_request",
             "service_request_id",
             unique=True,
-            postgresql_where=text("status IN ('DRAFT','AWAITING_APPROVAL')"),
+            postgresql_where=text("status = 'DRAFT'"),
+        ),
+        Index(
+            "uq_estimates_one_current_per_request",
+            "service_request_id",
+            unique=True,
+            postgresql_where=text("status IN ('AWAITING_APPROVAL','APPROVED','REJECTED')"),
         ),
     )
 
@@ -294,6 +320,7 @@ class EstimateLine(TenantModel):
     )
 
     estimate_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
     inventory_item_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     description: Mapped[str] = mapped_column(String(255), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -351,6 +378,7 @@ class MaterialUsage(TenantModel):
         org_fk("material_usages", "technician_profile_id", "technician_profiles"),
         # Command ids are unique per organization and survive restarts (INV-05, API-04).
         UniqueConstraint("organization_id", "client_command_id", name="uq_material_usage_command"),
+        Index("ix_material_usages_org_used", "organization_id", "used_at"),
         check("quantity_positive", "quantity > 0"),
         check("snapshot_non_negative", "unit_price_snapshot_tyiyn >= 0"),
         check("total_consistent", "total_tyiyn = quantity * unit_price_snapshot_tyiyn"),

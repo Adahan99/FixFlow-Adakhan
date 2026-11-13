@@ -306,7 +306,7 @@ async def test_sla_filter_uses_due_and_at_risk_times(client, world):
         await db.execute(
             update(ServiceRequest)
             .where(ServiceRequest.id == ids["Epsilon fan noise"])
-            .values(sla_final_status="ON_TRACK", sla_due_at=now - timedelta(days=3))
+            .values(sla_final_status="MET", sla_due_at=now - timedelta(days=3))
         )
         await db.commit()
 
@@ -317,9 +317,8 @@ async def test_sla_filter_uses_due_and_at_risk_times(client, world):
 
     assert await titles("OVERDUE") == {"Alpha boiler broken"}
     assert await titles("AT_RISK") == {"Beta lamp flickers"}
-    assert "Gamma door stuck" in await titles("ON_TRACK") and "Epsilon fan noise" in await titles(
-        "ON_TRACK"
-    )
+    assert "Gamma door stuck" in await titles("ON_TRACK")
+    assert await titles("MET") == {"Epsilon fan noise"}
     assert "Zeta floor wet" not in (
         await titles("OVERDUE") | await titles("AT_RISK") | await titles("ON_TRACK")
     )

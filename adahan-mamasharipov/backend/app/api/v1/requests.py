@@ -6,10 +6,11 @@ from enum import StrEnum
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import String, and_, case, cast, func, literal, null, or_, select
+from sqlalchemy import String, and_, case, cast, func, literal, null, or_, select, true
 from sqlalchemy.orm import aliased
 
 from app.api.deps import DB, Org, OrgContext, require_roles
+from app.core import clock
 from app.core.exceptions import BusinessRuleError, ConflictError, NotFoundError
 from app.models import (
     Asset,
@@ -22,7 +23,6 @@ from app.models import (
     RequestStatusHistory,
     ServiceCategory,
     ServiceRequest,
-    SlaEvent,
     TechnicianProfile,
     User,
     WorkNote,
@@ -30,6 +30,7 @@ from app.models import (
 from app.models.enums import (
     ACTIVE_ASSIGNMENT_STATUSES,
     AssetStatus,
+    EstimateStatus,
     NoteVisibility,
     Priority,
     RequestStatus,
@@ -53,12 +54,17 @@ from app.schemas.requests import (
     TransitionResult,
     TriageUpdate,
 )
+from app.services import sla_clock
 from app.services.audit import record_audit
+from app.services.escalation import FINISHED as SLA_FINISHED
 from app.services.lifecycle import allowed_actions, apply_transition
+from app.services.notes import visible_files_stmt, visible_notes_stmt
 from app.services.sla_calendar import (
     BUDGET_MINUTES,
+    WorkingCalendar,
     load_calendar,
     recalculated_window,
+    remaining_minutes,
     sla_status,
     sla_window,
 )
@@ -97,6 +103,7 @@ def _sla_sql():
         (ServiceRequest.sla_final_status.is_not(None), ServiceRequest.sla_final_status),
         (ServiceRequest.status == RequestStatus.CANCELED, null()),
         (ServiceRequest.sla_due_at.is_(None), null()),
+        (ServiceRequest.sla_paused_at.is_not(None), literal("PAUSED")),
         (func.now() > ServiceRequest.sla_due_at, literal("OVERDUE")),
         (func.now() >= ServiceRequest.sla_at_risk_at, literal("AT_RISK")),
         else_=literal("ON_TRACK"),
@@ -147,8 +154,9 @@ def _summary_select(ctx: OrgContext):
     return stmt, a
 
 
-def _to_summary(ctx: OrgContext, row, now: datetime) -> RequestSummary:
+def _to_summary(ctx: OrgContext, row, now: datetime, calendar: WorkingCalendar) -> RequestSummary:
     req, category_name, prop_name, prop_address, tech_id, tech_name, v_start, v_end = row
+    running = req.sla_final_status is None and req.status != RequestStatus.CANCELED
     return RequestSummary(
         id=req.id,
         title=req.title,
@@ -174,8 +182,14 @@ def _to_summary(ctx: OrgContext, row, now: datetime) -> RequestSummary:
                 due_at=req.sla_due_at,
                 at_risk_at=req.sla_at_risk_at,
                 final_status=req.sla_final_status,
+                paused_at=req.sla_paused_at,
             ),
             budget_minutes=req.sla_budget_minutes,
+            remaining_minutes=remaining_minutes(calendar, req.sla_paused_at or now, req.sla_due_at)
+            if running
+            else None,
+            paused=req.sla_paused_at is not None,
+            escalated_at=req.escalated_at,
         ),
         created_at=req.created_at,
     )
@@ -192,7 +206,9 @@ async def list_requests(
     category_id: uuid.UUID | None = None,
     technician_id: Annotated[uuid.UUID | None, Query(description="technician profile id")] = None,
     property_id: uuid.UUID | None = None,
-    sla: Annotated[str | None, Query(pattern="^(ON_TRACK|AT_RISK|OVERDUE)$")] = None,
+    sla: Annotated[
+        str | None, Query(pattern="^(ON_TRACK|AT_RISK|OVERDUE|PAUSED|MET|BREACHED)$")
+    ] = None,
     sort_by: SortField = SortField.created_at,
     order: SortOrder = SortOrder.desc,
 ):
@@ -237,8 +253,9 @@ async def list_requests(
         )
     ).all()
     now = datetime.now(UTC)
+    calendar = await load_calendar(db, ctx.organization_id)
     return Page(
-        items=[_to_summary(ctx, r, now) for r in rows],
+        items=[_to_summary(ctx, r, now, calendar) for r in rows],
         total=total,
         page=pg.page,
         page_size=pg.page_size,
@@ -251,7 +268,7 @@ async def _detail(db, ctx: OrgContext, request_id: uuid.UUID) -> RequestDetail:
     if row is None:
         raise NotFoundError("Service request")
     req: ServiceRequest = row[0]
-    summary = _to_summary(ctx, row, datetime.now(UTC))
+    summary = _to_summary(ctx, row, datetime.now(UTC), await load_calendar(db, ctx.organization_id))
     org = ctx.organization_id
     is_staff = ctx.role in _STAFF
 
@@ -317,7 +334,14 @@ async def _detail(db, ctx: OrgContext, request_id: uuid.UUID) -> RequestDetail:
     estimates = (
         await db.execute(
             select(Estimate)
-            .where(Estimate.organization_id == org, Estimate.service_request_id == req.id)
+            .where(
+                Estimate.organization_id == org,
+                Estimate.service_request_id == req.id,
+                # drafts are internal to staff (EST-02)
+                Estimate.status != EstimateStatus.DRAFT
+                if ctx.role in (Role.CUSTOMER, Role.TECHNICIAN)
+                else true(),
+            )
             .order_by(Estimate.version)
         )
     ).scalars()
@@ -335,18 +359,12 @@ async def _detail(db, ctx: OrgContext, request_id: uuid.UUID) -> RequestDetail:
             .order_by(MaterialUsage.used_at)
         )
     ).all()
-    notes_stmt = select(WorkNote).where(
-        WorkNote.organization_id == org, WorkNote.service_request_id == req.id
-    )
-    if ctx.role == Role.CUSTOMER:  # internal notes are never shown to customers (COMM-01)
-        notes_stmt = notes_stmt.where(WorkNote.visibility == NoteVisibility.PUBLIC)
-    notes = (await db.execute(notes_stmt.order_by(WorkNote.created_at))).scalars()
+    # internal notes and their attachments are never shown to customers (COMM-01)
+    notes = (
+        await db.execute(visible_notes_stmt(ctx, req.id).order_by(WorkNote.created_at, WorkNote.id))
+    ).scalars()
     files = (
-        await db.execute(
-            select(EvidenceFile)
-            .where(EvidenceFile.organization_id == org, EvidenceFile.service_request_id == req.id)
-            .order_by(EvidenceFile.created_at)
-        )
+        await db.execute(visible_files_stmt(ctx, req.id).order_by(EvidenceFile.created_at))
     ).scalars()
     history = (
         await db.execute(
@@ -398,6 +416,38 @@ async def _detail(db, ctx: OrgContext, request_id: uuid.UUID) -> RequestDetail:
         files=[FileOut.model_validate(f) for f in files],
         history=[HistoryOut.model_validate(h) for h in history],
         allowed_actions=[AllowedAction(**x) for x in allowed_actions(ctx, req, my_assignment)],
+    )
+
+
+@router.get("/overdue", response_model=Page[RequestSummary])
+async def overdue_queue(ctx: Staff, db: DB, pg: Pagination):
+    """SLA-06/07: running requests past their due instant, the latest first (oldest due_at).
+
+    Paused (SLA-03), finished and canceled requests are not in the queue."""
+    stmt, _ = _summary_select(ctx)
+    stmt = stmt.where(
+        ServiceRequest.sla_final_status.is_(None),
+        ServiceRequest.sla_paused_at.is_(None),
+        ServiceRequest.status.not_in(SLA_FINISHED),
+        ServiceRequest.sla_due_at < func.now(),
+    )
+    total = (
+        await db.execute(select(func.count()).select_from(stmt.order_by(None).subquery()))
+    ).scalar_one()
+    rows = (
+        await db.execute(
+            stmt.order_by(ServiceRequest.sla_due_at.asc(), ServiceRequest.id)
+            .offset(pg.offset)
+            .limit(pg.page_size)
+        )
+    ).all()
+    now = datetime.now(UTC)
+    calendar = await load_calendar(db, ctx.organization_id)
+    return Page(
+        items=[_to_summary(ctx, r, now, calendar) for r in rows],
+        total=total,
+        page=pg.page,
+        page_size=pg.page_size,
     )
 
 
@@ -453,12 +503,13 @@ async def create_request(data: RequestCreate, ctx: CustomerOnly, db: DB):
                 "Equipment does not belong to this property or is retired", "INVALID_ASSET"
             )
 
-    now = datetime.now(UTC)
+    now = clock.utcnow()
     budget = BUDGET_MINUTES[data.priority]
     due, at_risk = sla_window(await load_calendar(db, org), now, budget)  # SLA-02
     request = ServiceRequest(
         id=uuid.uuid4(),
         organization_id=org,
+        created_at=now,  # the SLA starts at creation (SLA-02)
         customer_id=ctx.user_id,
         category_id=category.id,
         property_id=prop.id,
@@ -485,12 +536,11 @@ async def create_request(data: RequestCreate, ctx: CustomerOnly, db: DB):
         )
     )
     db.add(
-        SlaEvent(
-            organization_id=org,
-            service_request_id=request.id,
-            kind=SlaEventKind.STARTED,
-            occurred_at=now,
-            data={"budget_minutes": budget, "priority": data.priority.value},
+        sla_clock.event(
+            request,
+            SlaEventKind.STARTED,
+            now,
+            {"budget_minutes": budget, "priority": data.priority.value},
         )
     )
     record_audit(
@@ -586,24 +636,40 @@ async def update_triage(request_id: uuid.UUID, data: TriageUpdate, ctx: Staff, d
             )
         now = datetime.now(UTC)
         budget = BUDGET_MINUTES[data.priority]
+        calendar = await load_calendar(db, org)
+        # While paused (SLA-03) the clock stands still at the pause instant; paused working
+        # time is never counted as used (SLA-05).
+        ref = request.sla_paused_at or now
         due, at_risk = recalculated_window(
-            await load_calendar(db, org), request.created_at, now, budget
-        )  # SLA-05
-        db.add(
-            SlaEvent(
-                organization_id=org,
-                service_request_id=request.id,
-                kind=SlaEventKind.PRIORITY_CHANGED,
-                occurred_at=now,
-                data={"from": request.priority.value, "to": data.priority.value, "reason": reason},
-            )
+            calendar,
+            request.created_at,
+            ref,
+            budget,
+            await sla_clock.paused_minutes(db, calendar, request, ref),
         )
-        before["priority"], after["priority"] = request.priority, data.priority
+        old_priority = request.priority
+        before["priority"], after["priority"] = old_priority, data.priority
+        before["sla_due_at"], after["sla_due_at"] = request.sla_due_at, due
         request.priority = data.priority
         request.sla_budget_minutes, request.sla_due_at, request.sla_at_risk_at = (
             budget,
             due,
             at_risk,
+        )
+        # remaining = new budget - working time used so far (SLA-05), counted from ``ref``.
+        db.add(
+            sla_clock.event(
+                request,
+                SlaEventKind.PRIORITY_CHANGED,
+                now,
+                {
+                    "from": old_priority.value,
+                    "to": data.priority.value,
+                    "reason": reason,
+                    "budget_minutes": budget,
+                    "remaining_minutes": calendar.working_minutes_between(ref, due),
+                },
+            )
         )
 
     if data.duplicate_of_id is not None:

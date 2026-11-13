@@ -4,11 +4,19 @@ from app.api.v1 import (
     assignments,
     auth,
     catalog,
+    estimates,
     files,
     health,
+    inventory,
+    maintenance,
+    notes,
+    notifications,
     organizations,
+    reports,
     requests,
+    stream,
     technicians,
+    timeline,
 )
 
 api_v1_router = APIRouter(prefix="/api/v1")
@@ -20,3 +28,11 @@ api_v1_router.include_router(requests.router)
 api_v1_router.include_router(files.router)
 api_v1_router.include_router(technicians.router)
 api_v1_router.include_router(assignments.router)
+api_v1_router.include_router(estimates.router)
+api_v1_router.include_router(inventory.router)
+api_v1_router.include_router(maintenance.router)
+api_v1_router.include_router(notes.router)
+api_v1_router.include_router(notifications.router)
+api_v1_router.include_router(timeline.router)
+api_v1_router.include_router(reports.router)
+api_v1_router.include_router(stream.router)

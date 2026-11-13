@@ -80,6 +80,16 @@ class WorkingCalendar:
         return int(total.total_seconds() // 60)
 
 
+def business_minutes_between(start: datetime, end: datetime, org: WorkingCalendar) -> int:
+    """SLA-01: working minutes in [start, end) under the organization's calendar."""
+    return org.working_minutes_between(start, end)
+
+
+def add_business_minutes(start: datetime, minutes: int, org: WorkingCalendar) -> datetime:
+    """SLA-01: the instant ``minutes`` working minutes after ``start``."""
+    return org.add_working_minutes(start, minutes)
+
+
 def sla_window(
     calendar: WorkingCalendar, start: datetime, budget_minutes: int
 ) -> tuple[datetime, datetime]:
@@ -89,14 +99,39 @@ def sla_window(
     return due, at_risk
 
 
+def paused_working_minutes(
+    calendar: WorkingCalendar,
+    events: list[tuple[str, datetime]],
+    until: datetime,
+) -> int:
+    """Working minutes spent paused (SLA-03) before ``until``; ``events`` are (kind, at) pairs of
+    PAUSED/RESUMED in any order. An open pause counts up to ``until``."""
+    total = 0
+    paused_since: datetime | None = None
+    for kind, at in sorted(events, key=lambda e: e[1]):
+        if at > until:
+            break
+        if kind == "PAUSED" and paused_since is None:
+            paused_since = at
+        elif kind == "RESUMED" and paused_since is not None:
+            total += calendar.working_minutes_between(paused_since, at)
+            paused_since = None
+    if paused_since is not None:
+        total += calendar.working_minutes_between(paused_since, until)
+    return total
+
+
 def recalculated_window(
     calendar: WorkingCalendar,
     created_at: datetime,
     now: datetime,
     new_budget_minutes: int,
+    paused_minutes: int = 0,
 ) -> tuple[datetime, datetime]:
-    """SLA-05: remaining = new budget - working time already used; counted forward from now."""
-    used = calendar.working_minutes_between(created_at, now)
+    """SLA-05: remaining = new budget - working time already used; counted forward from now.
+
+    Working time spent while the clock was paused (SLA-03) is not "used"."""
+    used = max(0, calendar.working_minutes_between(created_at, now) - paused_minutes)
     remaining = max(0, new_budget_minutes - used)
     due = calendar.add_working_minutes(now, remaining)
     at_risk = calendar.add_working_minutes(now, max(0, remaining - new_budget_minutes // 4))
@@ -110,17 +145,40 @@ def sla_status(
     due_at: datetime | None,
     at_risk_at: datetime | None,
     final_status: str | None,
+    paused_at: datetime | None = None,
 ) -> str | None:
-    """ON_TRACK / AT_RISK / OVERDUE; a finished request keeps its recorded result."""
+    """SLA-04 status: ON_TRACK / AT_RISK (<= 25% left) / OVERDUE (< 0 left) while running,
+    PAUSED while an estimate awaits approval (SLA-03), and the frozen result MET / BREACHED
+    once the work is completed (SLA-05). Canceled requests have no SLA."""
     if final_status:
         return final_status
     if status == RequestStatus.CANCELED or due_at is None:
         return None
+    if paused_at is not None:
+        return "PAUSED"
     if now > due_at:
         return "OVERDUE"
     if at_risk_at is not None and now >= at_risk_at:
         return "AT_RISK"
     return "ON_TRACK"
+
+
+def completion_result(completed_at: datetime, due_at: datetime | None) -> str | None:
+    """Frozen SLA result at completion: MET when finished by the due instant."""
+    if due_at is None:
+        return None
+    return "MET" if completed_at <= due_at else "BREACHED"
+
+
+def remaining_minutes(
+    calendar: WorkingCalendar, now: datetime, due_at: datetime | None
+) -> int | None:
+    """Signed remaining working minutes (negative = overdue by that much working time)."""
+    if due_at is None:
+        return None
+    if now <= due_at:
+        return calendar.working_minutes_between(now, due_at)
+    return -calendar.working_minutes_between(due_at, now)
 
 
 async def load_calendar(db: AsyncSession, organization_id: uuid.UUID) -> WorkingCalendar:

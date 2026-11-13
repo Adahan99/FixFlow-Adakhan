@@ -267,7 +267,7 @@ async def test_who_may_upload_which_kind(client, world):
     r = await upload(
         client, world.customer, world.org, submitted, png_bytes(), kind="NOTE_ATTACHMENT"
     )
-    assert r.status_code == 403
+    assert r.status_code == 400 and r.json()["error"]["code"] == "NOTE_REQUIRED"
 
 
 async def test_repeated_client_command_creates_only_one_file(client, world, upload_dir):

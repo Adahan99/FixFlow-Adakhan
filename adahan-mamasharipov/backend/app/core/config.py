@@ -3,10 +3,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "FixFlow"
-    API_V1_PREFIX: str = "/api/v1"
 
-    # Database. Local-development defaults only; compose and .env override them.
-    DATABASE_URL: str = "postgresql+asyncpg://fixflow:fixflow_dev_password@localhost:5432/fixflow"
+    # Database: always provided by the environment (compose builds it from POSTGRES_*), no default
+    # credentials live in code.
+    DATABASE_URL: str
     DB_CONNECT_TIMEOUT_SECONDS: float = 5.0
     DB_COMMAND_TIMEOUT_SECONDS: float = 30.0
     READINESS_TIMEOUT_SECONDS: float = 3.0
@@ -26,10 +26,6 @@ class Settings(BaseSettings):
     # Storage
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_SIZE_BYTES: int = 10 * 1024 * 1024  # 10 MiB (COMM-05)
-    ALLOWED_IMAGE_TYPES: list[str] = ["image/jpeg", "image/png", "image/webp"]
-
-    # Localization
-    DEFAULT_TIMEZONE: str = "Asia/Bishkek"
 
     # Logging
     LOG_LEVEL: str = "INFO"

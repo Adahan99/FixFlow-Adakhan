@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds only: plain http to the local docker compose API (10.0.2.2 or a LAN IP).
+         Release builds keep the platform default (https only). -->
+    <application android:networkSecurityConfig="@xml/network_security_config"/>
 </manifest>

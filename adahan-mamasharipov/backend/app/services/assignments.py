@@ -15,10 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import OrgContext
 from app.core.exceptions import BusinessRuleError, ConflictError, NotFoundError
-from app.models import Assignment, Notification, Organization, ServiceRequest
+from app.models import Assignment, Organization, ServiceRequest
 from app.models.enums import AssignmentStatus, NotificationType, RequestStatus
 from app.services.audit import record_audit
 from app.services.lifecycle import apply_transition
+from app.services.notifications import notify
 from app.services.scheduling import Evaluation, evaluate_technicians, validate_window
 
 
@@ -80,15 +81,14 @@ def _notify_technician(
     end: datetime,
     verb: str,
 ) -> None:
-    db.add(
-        Notification(
-            organization_id=ctx.organization_id,
-            recipient_id=ev.user_id,
-            type=NotificationType.ASSIGNMENT,
-            title=f"{verb}: '{request.title}'",
-            body=f"Visit {start.isoformat()} - {end.isoformat()}",
-            service_request_id=request.id,
-        )
+    notify(
+        db,
+        ctx.organization_id,
+        {ev.user_id},
+        NotificationType.ASSIGNMENT,
+        f"{verb}: '{request.title}'",
+        f"Visit {start.isoformat()} - {end.isoformat()}",
+        request.id,
     )
 
 

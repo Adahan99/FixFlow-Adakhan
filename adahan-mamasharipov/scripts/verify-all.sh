@@ -8,7 +8,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgresql+asyncpg://${POSTGRES_USER:-fixflow}:${POSTGRES_PASSWORD:-fixflow_dev_password}@localhost:${POSTGRES_PORT:-5432}/fixflow_test}"
+export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgresql+asyncpg://${POSTGRES_USER:-fixflow}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD (see .env.example)}@localhost:${POSTGRES_PORT:-5432}/fixflow_test}"
 
 echo "=== [1/3] backend ==="
 (cd backend && uv sync --frozen && uv run ruff check . && uv run ruff format --check . && uv run ty check . && uv run pytest -q)

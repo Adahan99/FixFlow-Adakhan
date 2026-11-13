@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
 from app.models.enums import (
     AssignmentStatus,
@@ -60,6 +60,10 @@ class SlaOut(BaseModel):
     at_risk_at: datetime | None
     status: str | None
     budget_minutes: int
+    # Signed working minutes until due (negative = overdue); null once finished (SLA-04).
+    remaining_minutes: int | None = None
+    paused: bool = False  # True while an estimate awaits approval (SLA-03)
+    escalated_at: datetime | None = None  # set once by the escalation command (SLA-06)
 
 
 class RequestSummary(BaseModel):
@@ -107,11 +111,27 @@ class NoteOut(ORMModel):
     visibility: NoteVisibility
     body: str
     created_at: datetime
+    client_command_id: uuid.UUID | None = None
+
+
+class NoteCreate(BaseModel):
+    # Generated once by the client when the note is written; every retry reuses it (API-04).
+    client_command_id: uuid.UUID
+    visibility: NoteVisibility = NoteVisibility.PUBLIC
+    body: str = Field(min_length=1, max_length=3000)
+
+    @field_validator("body")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
 
 
 class FileOut(ORMModel):
     id: uuid.UUID
     kind: FileKind
+    note_id: uuid.UUID | None = None
     content_type: str
     size_bytes: int
     width: int | None
