@@ -51,9 +51,10 @@ services:
   web:
     build:
       context: ./web
-      args:
-        # Inlined into the browser bundle at build time; must be reachable from the user's browser.
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
+    environment:
+      # The browser only talks to the web app; the Next server proxies to the API (BFF, httpOnly cookies).
+      API_INTERNAL_URL: http://backend:8000/api/v1
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
     restart: unless-stopped
     depends_on:
       backend:

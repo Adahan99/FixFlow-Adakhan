@@ -117,3 +117,16 @@ section will then describe behavior and verification.
 | Overdue / escalation | Overdue = running (no final result), not paused, not COMPLETED/CLOSED/CANCELED, `now > due_at`. One SLA_OVERDUE notification per staff member per request, enforced by a unique `dedupe_key`. | SLA-06/07 |
 | Maintenance dates | WEEKLY = first date + 7k days. MONTHLY keeps the first date's day of month; on shorter months it falls on the last day (31 Jan -> 28/29 Feb -> 31 Mar). Generated requests start SUBMITTED, owned by the plan creator, with the plan's priority; their SLA starts at generation. | PM-01..05 |
 | Reports | Periods are local dates in the organization timezone. Utilization = scheduled minutes (non-declined, non-canceled visits clipped to the period) / available minutes (weekly availability minus time off) of active technicians; 0% when nothing is available. Financials are approved estimates (by decision date) and cost of materials used, never "revenue". | REPORT-01..06 |
+
+## Phase 7: web panel
+
+| Topic | Decision | Source |
+| --- | --- | --- |
+| Session and API access | Tokens live only in httpOnly cookies set by the Next server. The browser calls one same-origin proxy (`/api/bff/*`) that attaches the bearer token, refreshes it once on 401 and forwards the active organization header. Page scripts never see a token. A 401 that cannot be refreshed shows "Session expired" and returns to `/login?next=...`. | AUTH-03, WEB-07 |
+| Route protection | `proxy.ts` (Next 16) redirects anonymous visitors and obviously wrong areas; the real check is in the area layouts, which read the role from the API (`/me`), so a forged cookie opens nothing. Wrong role -> 403 page. | ROLE-02 |
+| Types | One API client (`lib/api.ts`) and types generated from the backend OpenAPI schema (`bun run gen:api` from `web/openapi.json`). | API-01 |
+| Organization switch | The organization id is the first element of every query key; switching clears the whole query cache, rebuilds the session and returns to the role's home. | WEB-07 |
+| Live updates | One `EventSource` on `/stream`; every `change` event invalidates the active organization's queries (debounced) and a reconnect refetches everything. | API-06, WEB-08 |
+| Smart assign (original feature) | Ranks candidates for the chosen visit window: only eligible technicians (skills, free slot, no time off, no conflict) can win; among them a free slot adds points and booked load subtracts, doubled for HIGH priority or AT_RISK/OVERDUE requests. "Assign best match" shows the reasons next to the button; the server still validates the assignment (overlap constraint), so a stale suggestion yields a clear 409. | WEB-09 |
+| Assign sheet default | 09:00-11:00 of the next working morning (weekends skipped), editable. | SCHED-02 |
+| Customer view | SLA deadlines are an internal measure: customers see status, not SLA columns or cards. | SLA-04 |

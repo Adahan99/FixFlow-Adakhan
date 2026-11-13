@@ -49,3 +49,12 @@ live stream. Still open:
 - **Utilization** ignores travel time; a visit spanning midnight is clipped to the period but
   not split per day.
 - `/reports/daily` is limited to 90 days; other report periods to 366 days.
+
+## Phase 7 (web)
+
+- **No date range filter on the requests list**: the API has no created-from/created-to parameters yet, so the table filters by status, priority, category, property, technician and SLA only.
+- **Browser E2E is not part of `bun run test:ci`**: component and unit tests run in jsdom; the browser checks (login, 403, estimate approval, Smart assign, org switch, session expiry) were run manually with Playwright against a running stack.
+- **Technician role has no web area**: technicians use the mobile app; signing in as a technician shows the 403 page.
+- **Schedule** shows 06:00-21:00 in the organization timezone; visits outside that range are not drawn in the Day view (they appear in the Week view).
+- **Members have no names on notes**: notes show "You", the customer's name or "Team member" because the API returns author ids only.
+- **Visual QA** was done at 1440 and 375 px; 768 and 1024 px were checked through the responsive breakpoints but not screenshot one by one.
