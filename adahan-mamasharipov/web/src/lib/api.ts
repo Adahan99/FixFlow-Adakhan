@@ -1,16 +1,20 @@
-import type { MembershipOut } from "@/lib/types";
+// The one API client. Every call goes through the same-origin BFF proxy (/api/bff/*), which
+// attaches the bearer token from an httpOnly cookie; the page only tells it which organization.
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
-
-/** Header that selects the active organization on every protected request (ROLE-02, AUTH-03). */
+const BASE = "/api/bff";
 const ORG_HEADER = "X-Organization-Id";
 
-const TOKEN_KEY = "token";
-const ORG_KEY = "org_id";
-const ROLE_KEY = "role";
-const TZ_KEY = "org_timezone";
+let activeOrg: string | null = null;
+let onSessionExpired: (() => void) | null = null;
 
-/** Error raised for every non-2xx API response; mirrors the backend error envelope (API-01). */
+export function setActiveOrg(orgId: string | null): void {
+  activeOrg = orgId;
+}
+export function setSessionExpiredHandler(handler: (() => void) | null): void {
+  onSessionExpired = handler;
+}
+
+/** Error raised for every non-2xx response; mirrors the backend envelope (API-01). */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -37,7 +41,7 @@ async function parseApiError(response: Response): Promise<ApiError> {
   try {
     body = (await response.json()) as ErrorEnvelope;
   } catch {
-    // Non-JSON error body (e.g. proxy error page): fall through to generic message.
+    // Non-JSON error body (e.g. a proxy error page): generic message below.
   }
   return new ApiError(
     response.status,
@@ -48,39 +52,64 @@ async function parseApiError(response: Response): Promise<ApiError> {
   );
 }
 
-function stored(key: string): string | null {
-  return typeof window !== "undefined" ? localStorage.getItem(key) : null;
+export type Query = Record<string, string | number | boolean | null | undefined>;
+
+export function withQuery(path: string, query?: Query): string {
+  if (!query) return path;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+  }
+  const qs = params.toString();
+  return qs ? `${path}?${qs}` : path;
 }
 
-export async function apiRequest<T>(
-  endpoint: string,
-  options: RequestInit = {},
-  orgId?: string,
-): Promise<T> {
-  const token = stored(TOKEN_KEY);
-  const activeOrg = orgId || stored(ORG_KEY);
+interface Options {
+  method?: string;
+  query?: Query;
+  body?: unknown;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+}
 
-  const headers: Record<string, string> = { ...(options.headers as Record<string, string>) };
-  // Multipart bodies need the browser-generated boundary, so only JSON gets an explicit type.
-  if (!(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
-  if (token) headers["Authorization"] = `Bearer ${token}`;
+export async function api<T>(path: string, options: Options = {}): Promise<T> {
+  const headers: Record<string, string> = { ...options.headers };
+  const isForm = typeof FormData !== "undefined" && options.body instanceof FormData;
+  if (options.body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (activeOrg) headers[ORG_HEADER] = activeOrg;
 
-  const response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
-  if (!response.ok) throw await parseApiError(response);
+  const response = await fetch(`${BASE}${withQuery(path, options.query)}`, {
+    method: options.method ?? (options.body !== undefined ? "POST" : "GET"),
+    headers,
+    body:
+      options.body === undefined ? undefined : isForm ? (options.body as FormData) : JSON.stringify(options.body),
+    signal: options.signal,
+    credentials: "same-origin",
+  });
+  if (!response.ok) {
+    const error = await parseApiError(response);
+    if (error.status === 401 && onSessionExpired) onSessionExpired();
+    throw error;
+  }
   if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  return (await response.json()) as T;
 }
 
-/** Persists the token and the explicitly chosen organization membership. */
-export function saveSession(accessToken: string, membership: MembershipOut): void {
-  localStorage.setItem(TOKEN_KEY, accessToken);
-  localStorage.setItem(ORG_KEY, membership.organization_id);
-  localStorage.setItem(ROLE_KEY, membership.role);
-  localStorage.setItem(TZ_KEY, membership.timezone);
+/** Server field errors (`body.title`) mapped to form field names (`title`). */
+export function fieldErrors(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError) || !Array.isArray(error.details)) return {};
+  const out: Record<string, string> = {};
+  for (const item of error.details as { field?: string; message?: string }[]) {
+    if (!item.field || !item.message) continue;
+    const name = item.field.replace(/^(body|query|path)\./, "");
+    out[name] ??= item.message;
+  }
+  return out;
 }
 
-/** IANA timezone of the active organization (DATA-03); falls back to the demo default. */
-export function orgTimezone(): string {
-  return stored(TZ_KEY) ?? "Asia/Bishkek";
+/** Message shown to a person: never a raw stack, always something actionable. */
+export function describeError(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof TypeError) return "The server cannot be reached. Check your connection and retry.";
+  return "Something went wrong. Please retry.";
 }
