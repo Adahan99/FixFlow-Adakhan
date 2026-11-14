@@ -81,6 +81,7 @@ class NotificationType(enum.StrEnum):
     COMPLETION = "COMPLETION"
     REOPENED = "REOPENED"
     SLA_OVERDUE = "SLA_OVERDUE"
+    EN_ROUTE = "EN_ROUTE"
 
 
 class Recurrence(enum.StrEnum):

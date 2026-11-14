@@ -10,7 +10,7 @@ organization explicitly with `X-Organization-Id: <organization uuid>` (ROLE-02).
 ISO 8601; money is integer tyiyn (1 KGS = 100 tyiyn). Lists return
 `{"items": [...], "total": n, "page": p, "page_size": s}` with `page_size` ≤ 100.
 
-All examples below use the demo-only seed accounts (password `Demo-Pass-123!`). Organization and
+All examples below use the demo-only seed accounts (password `demo1234`). Organization and
 entity IDs are deterministic UUIDv5 values produced by the seed.
 
 ## Error format
@@ -30,7 +30,7 @@ Every non-2xx response uses one envelope (API-01):
 POST /api/v1/auth/login
 Content-Type: application/json
 
-{"email": "customer@apex.example.com", "password": "Demo-Pass-123!"}
+{"email": "customer@apex.example.com", "password": "demo1234"}
 ```
 
 Response `200 OK` (tokens shortened):
@@ -191,6 +191,7 @@ IDEMPOTENCY_KEY_REUSED`. Material usage behaves identically.
 | `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | own notifications only | |
 | `POST /requests/{id}/feedback` | customer of a CLOSED request, once | `{"rating": 1..5, "comment"}` |
 | `GET /requests/{id}/timeline` | anyone who can see the request | merged, role-filtered history |
+| `POST /requests/{id}/en-route` | assigned technician | `{"eta_minutes": 5..180}`; allowed while the request is SCHEDULED or ACCEPTED (400 `NOT_EN_ROUTE_STATE` otherwise, 403 for anyone else). Sets `en_route_at` / `eta_minutes` on the assignment (in `assignments[]` of the request detail), notifies the customer (`EN_ROUTE`); the same ETA again changes nothing |
 | `GET /stream` | any member | SSE: `event: change` with `{"entity", "op", "id", "request_id"}`; re-read state after reconnect |
 
 SLA escalation (SLA-06/07): `docker compose exec backend python -m app.cli sla-escalate`

@@ -70,11 +70,11 @@ class OutboxItemTile extends StatelessWidget {
                   style: t.textTheme.labelLarge?.copyWith(color: tone.fg),
                 ),
               ),
-              Text(
-                'Queued ${formatOrgDateTime(entry.createdAt.toUtc(), zone)}',
-                style: t.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
             ],
+          ),
+          Text(
+            'Queued ${formatOrgDateTime(entry.createdAt.toUtc(), zone)}',
+            style: t.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           if (jobTitle != null) ...[
             const SizedBox(height: Gap.xs),

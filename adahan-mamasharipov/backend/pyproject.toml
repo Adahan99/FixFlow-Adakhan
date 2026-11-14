@@ -17,13 +17,13 @@ dependencies = [
     "python-multipart>=0.0.17",
     "pillow>=11.0.0",
     "argon2-cffi>=25.1.0",
+    "httpx>=0.28.0",  # in-process API client used by the demo seed
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8.3.3",
     "pytest-asyncio>=0.24.0",
-    "httpx>=0.28.0",
     "ruff>=0.8.0",
     "ty>=0.0.1a1",
     "psycopg[binary]>=3.2.3",

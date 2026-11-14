@@ -1,12 +1,26 @@
 # Product and technical decisions
 
-Updated per phase. Sections marked **planned** are not implemented yet.
+Updated per phase.
 
-## 1. Original workflow improvement (WEB-09) — planned
+## 1. Original workflow improvements (WEB-09)
 
-Candidate-aware dispatch (skills, availability, workload and refusal reasons per technician in the
-assignment form). **Not implemented yet**; it is built together with the scheduling phase and this
-section will then describe behavior and verification.
+Two features go beyond the specification.
+
+**Smart assign (web, dispatcher).** In the assignment form the dispatcher sees every technician with
+skills, availability, workload and the reason a technician cannot take the visit. **Assign best match**
+picks the best eligible candidate and explains why (details in the decision table below). The server
+still validates the assignment, so a stale suggestion yields a clear 409.
+
+**On my way (Android + web, technician to customer).** Before a visit the assigned technician taps
+**On my way** and chooses an ETA (10, 20, 30 or 45 minutes). The customer and dispatcher see a banner
+with the ETA on the request page right away (existing live updates) and the customer gets an
+`EN_ROUTE` notification. Why: the most frequent customer question before a visit is "when will the
+technician arrive"; this answers it without a phone call and without GPS tracking (no location data
+is collected). Rules: only the assigned technician, only while the request is SCHEDULED or ACCEPTED
+(`POST /requests/{id}/en-route`, ETA 5-180 minutes); the request status machine is unchanged; the
+same ETA sent again does nothing, a new ETA updates it and notifies again. Verification: backend
+tests (`tests/test_en_route.py`), mobile widget tests (confirmed-by-server and offline cases) and a
+manual run against the real API.
 
 ## 2. Identity, sessions and organizations (phase 2)
 
@@ -72,7 +86,7 @@ section will then describe behavior and verification.
 | Organization choice | Web and Android never guess the organization: one membership is used directly, several require an explicit choice. Android only accepts `TECHNICIAN` memberships; the web refuses technicians and points to the Android app. | ROLE-01/02, AUTH-03. |
 | Time zone in the browser | The web shows and reads date-times in the active organization's IANA zone (stored at login from `MembershipOut.timezone`), not the browser zone; `datetime-local` input is converted to UTC with that zone. | DATA-03. Strictest reading: a dispatcher in another zone still schedules in organization time. |
 | Offline fallback on Android | Only a network failure switches the task list to cached data; any HTTP error from the server (401/403/5xx) is shown as an error. | MOB-03: offline mode must not hide a server refusal. |
-| Android API URL | Chosen at build time with `--dart-define=API_BASE_URL` (default `http://10.0.2.2:8000/api/v1`). | MOB-09; no hidden runtime setting without UI. |
+| Android API URL | Chosen at build time with `--dart-define=API_BASE_URL` (default `http://10.0.2.2:8000`; the app adds `/api/v1` itself). The address can also be changed on the login screen under **Advanced** and is remembered. | MOB-09; no hidden runtime setting without UI. |
 | Unused configuration | `DEFAULT_TIMEZONE`, `API_V1_PREFIX` and `ALLOWED_IMAGE_TYPES` settings were read by nothing and were removed (the organization timezone is stored per organization; image types are enforced by decoding in `services/files.py`). `psycopg` is a test-only dependency (database reset in `tests/conftest.py`). | No configuration that silently has no effect. |
 
 ## 6. Estimates, inventory, notes, notifications, live (phase 5)

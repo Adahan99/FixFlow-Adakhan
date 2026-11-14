@@ -1,46 +1,57 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useSession } from "@/components/providers";
+import { connectLive, staleKeys } from "@/lib/live";
 
 /**
- * Server-sent events (API-06, WEB-08): every `change` event invalidates the active organization's
- * queries (debounced); after a dropped connection comes back, everything is refetched so no
- * event missed during the gap leaves stale data on screen.
+ * Live updates (API-06, WEB-08). One stream per mounted shell, scoped to the active organization:
+ * switching organization or leaving the shell (logout) aborts it and the cleanup closes the HTTP
+ * stream. A `change` event invalidates only the queries it affects (debounced); after a dropped
+ * connection returns, everything is refetched because events may have been missed.
  */
 export function useLiveUpdates(): "live" | "reconnecting" {
   const { orgId } = useSession();
   const client = useQueryClient();
+  const router = useRouter();
   const [state, setState] = useState<"live" | "reconnecting">("live");
 
   useEffect(() => {
-    if (typeof EventSource === "undefined") return;
+    const pending = new Map<string, string[]>();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let wasDown = false;
-    const source = new EventSource("/api/bff/stream");
-
-    const refresh = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => void client.invalidateQueries({ queryKey: [orgId] }), 250);
+    const flush = () => {
+      timer = undefined;
+      for (const key of pending.values()) void client.invalidateQueries({ queryKey: key });
+      pending.clear();
     };
-    source.addEventListener("change", refresh);
-    source.onopen = () => {
-      setState("live");
-      if (wasDown) {
-        wasDown = false;
-        void client.invalidateQueries({ queryKey: [orgId] }); // full refetch after reconnect
+    const mark = (keys: string[][] | null) => {
+      for (const key of keys ?? [[]]) {
+        const full = [orgId, ...key];
+        pending.set(full.join("/"), full);
       }
+      timer ??= setTimeout(flush, 250);
     };
-    source.onerror = () => {
-      wasDown = true;
-      setState("reconnecting"); // EventSource retries by itself
-    };
+
+    const close = connectLive(orgId, {
+      onChange: (event) => mark(staleKeys(event)),
+      onReady: (afterDrop) => {
+        setState("live");
+        if (afterDrop) mark(null); // full refetch after a reconnect
+      },
+      onDown: () => setState("reconnecting"),
+      onUnauthorized: () => {
+        toast.error("Session expired. Please sign in again.");
+        router.replace("/login?expired=1");
+      },
+    });
     return () => {
+      close();
       clearTimeout(timer);
-      source.close();
     };
-  }, [client, orgId]);
+  }, [client, orgId, router]);
 
   return state;
 }

@@ -37,3 +37,11 @@ Thumbs.db
 .vscode/
 .idea/
 
+
+# Local tooling and helpers, not part of the submission
+.claude/
+.agent/
+.agents/
+start-all.bat
+**/AGENTS.md
+adahan-mamasharipov/docs/DEMO_SCRIPT.md

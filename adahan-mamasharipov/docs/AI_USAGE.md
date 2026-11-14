@@ -1,19 +1,28 @@
-# AI Assistants Usage & Verification
+# AI assistants usage and verification
 
-In accordance with DOC-06, this document details the AI tools employed during development and the verification methodology applied to all generated outputs.
+In accordance with DOC-06, this document lists the AI tools used during development and how their
+output was checked.
 
-## 1. AI Tooling Employed
-- **Google Antigravity Assistant**: Used for project scaffolding, schema definition according to the FixFlow 2.0 technical specification, boilerplate generation for Next.js and Flutter, and initial test setup.
+## 1. AI tooling employed
 
-## 2. Verification Methodology
-- **Automated Linting & Type Checking**:
-  - Python: `ruff check .`, `ruff format --check .`
-  - Web: TypeScript strict mode compiler (`tsc --noEmit`), ESLint
-  - Mobile: `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze`
-- **Unit & Concurrency Verification**:
-  - Independent unit tests for working hour SLA calculations.
-  - Verification of database isolation invariants across tenants.
-  - Concurrency checks for overlapping technician schedules and material deductions.
-- **Manual Review**:
-  - Review of all generated SQL migrations, constraints, and business logic state transitions against the specification rules.
+- **Google Antigravity Assistant**: project scaffolding, schema definition from the FixFlow 2.0
+  specification, boilerplate for Next.js and Flutter, initial test setup.
+- **Claude Code (Anthropic)**: the Android technician app (screens, offline outbox, sync, live updates),
+  its tests, the demo seed data and demo history, the **On my way** feature across backend, web and app,
+  the README and the documentation updates, and local debugging sessions.
 
+## 2. Verification methodology
+
+Nothing generated was accepted without running it.
+
+- **Static checks:** `ruff check` and `ruff format`, `tsc --noEmit`, `flutter analyze`,
+  `dart format --set-exit-if-changed`.
+- **Automated tests:** backend pytest against a real PostgreSQL (isolation between organizations,
+  lifecycle, concurrency of schedules and stock, SLA calculations), web vitest, mobile widget and unit
+  tests with fake HTTP and an in-memory database.
+- **Manual runs:** the stack was started from empty volumes with Docker Compose, seeded, and the flows
+  were exercised against the real API and on physical Android phones. Results are listed in
+  [VERIFICATION.md](VERIFICATION.md), including what was not verified.
+- **Review:** generated SQL migrations, constraints and state transitions were read against the
+  specification; failing or flaky checks are reported instead of hidden (see
+  [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)).

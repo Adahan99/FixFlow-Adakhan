@@ -185,6 +185,25 @@ class ApiClient {
     return dio.post<dynamic>('$base$path', data: form, options: o);
   });
 
+  /// Opens the Server-Sent Events stream (API-06) with the same auth and organization headers as
+  /// every request. Returns the raw byte stream; it ends when the server or the network drops it.
+  Future<Stream<List<int>>> openStream(String path, {CancelToken? cancel}) async {
+    final response = await _attempt((o, base) {
+      return dio.get<ResponseBody>(
+        '$base$path',
+        cancelToken: cancel,
+        options: o.copyWith(
+          responseType: ResponseType.stream,
+          receiveTimeout: Duration.zero,
+          headers: {...?o.headers, 'Accept': 'text/event-stream'},
+        ),
+      );
+    }, true);
+    final status = response.statusCode ?? 0;
+    if (status != 200) throw _toException(response);
+    return (response.data as ResponseBody).stream;
+  }
+
   /// Authenticated image bytes (photos need the bearer header, so Image.network cannot be used).
   Future<List<int>> downloadBytes(String path) async {
     final response = await _attempt((o, base) async {

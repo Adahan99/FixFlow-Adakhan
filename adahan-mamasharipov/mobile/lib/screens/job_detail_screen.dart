@@ -13,6 +13,7 @@ import '../data/repository.dart';
 import '../state/providers.dart';
 import '../ui/async_body.dart';
 import '../ui/chips.dart';
+import '../ui/en_route_card.dart';
 import '../ui/outbox_tile.dart';
 import '../ui/primary_action_bar.dart';
 import '../ui/widgets.dart';
@@ -226,6 +227,18 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
     }
   }
 
+  /// "On my way": the customer is told only after the server confirmed.
+  Future<void> _enRoute(int eta) async {
+    try {
+      await _repo.announceEnRoute(_id, eta);
+      _after('Customer notified: on my way, about $eta min');
+    } on ApiException catch (e) {
+      if (mounted) {
+        showSnack(context, e.isNetwork ? 'No connection. Nobody was notified.' : e.message);
+      }
+    }
+  }
+
   Future<void> _addMaterial() async {
     final ok = await showInputSheet<bool>(
       context,
@@ -288,6 +301,7 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
                   onAddNote: () => _addNote(online),
                   onAddPhoto: _addPhoto,
                   onAddMaterial: _addMaterial,
+                  onEnRoute: _enRoute,
                 ),
               ),
             ),
@@ -346,6 +360,7 @@ class _JobBody extends StatelessWidget {
     required this.onAddNote,
     required this.onAddPhoto,
     required this.onAddMaterial,
+    required this.onEnRoute,
   });
 
   final RequestDetail detail;
@@ -355,6 +370,7 @@ class _JobBody extends StatelessWidget {
   final VoidCallback onAddNote;
   final VoidCallback onAddPhoto;
   final VoidCallback onAddMaterial;
+  final Future<void> Function(int etaMinutes) onEnRoute;
 
   @override
   Widget build(BuildContext context) {
@@ -404,6 +420,16 @@ class _JobBody extends StatelessWidget {
             ),
           ],
         ),
+        if (s.status == RequestStatus.scheduled || s.status == RequestStatus.accepted) ...[
+          const SizedBox(height: Gap.lg),
+          EnRouteCard(
+            announcedAt: detail.enRouteAt,
+            announcedEta: detail.enRouteEtaMinutes,
+            zone: zone,
+            online: online,
+            onSend: onEnRoute,
+          ),
+        ],
         const SizedBox(height: Gap.lg),
 
         // ---- location --------------------------------------------------------------------
