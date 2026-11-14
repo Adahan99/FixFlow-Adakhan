@@ -23,7 +23,7 @@ from app.models import (
 )
 
 NAMESPACE = uuid.UUID("5f1e0d0c-0000-4000-8000-00000000f1f1")
-DEMO_PASSWORD = "Demo-Pass-123!"  # demo-only, never a real credential
+DEMO_PASSWORD = "demo1234"  # demo-only, never a real credential
 
 
 def sid(name: str) -> uuid.UUID:

@@ -10,7 +10,7 @@ organization explicitly with `X-Organization-Id: <organization uuid>` (ROLE-02).
 ISO 8601; money is integer tyiyn (1 KGS = 100 tyiyn). Lists return
 `{"items": [...], "total": n, "page": p, "page_size": s}` with `page_size` ≤ 100.
 
-All examples below use the demo-only seed accounts (password `Demo-Pass-123!`). Organization and
+All examples below use the demo-only seed accounts (password `demo1234`). Organization and
 entity IDs are deterministic UUIDv5 values produced by the seed.
 
 ## Error format
@@ -30,7 +30,7 @@ Every non-2xx response uses one envelope (API-01):
 POST /api/v1/auth/login
 Content-Type: application/json
 
-{"email": "customer@apex.example.com", "password": "Demo-Pass-123!"}
+{"email": "customer@apex.example.com", "password": "demo1234"}
 ```
 
 Response `200 OK` (tokens shortened):
