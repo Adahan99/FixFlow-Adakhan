@@ -1,6 +1,6 @@
 # Antigravity skills for FixFlow
 
-Ten skills tuned to the FixFlow requirements (multi-tenant FastAPI + Next.js + Flutter).
+Twelve skills tuned to the FixFlow requirements (multi-tenant FastAPI + Next.js + Flutter).
 
 | Skill | Use it for |
 |---|---|
@@ -14,6 +14,8 @@ Ten skills tuned to the FixFlow requirements (multi-tenant FastAPI + Next.js + F
 | flutter-offline-queue | Android offline outbox, conflicts |
 | testing-and-verification | Tests, smoke, verify-all |
 | delivery-and-docs | Repo layout, PR, docs, seed, video |
+| ops-admin-web-design | Next.js ops console look: tokens, shared components, layout, visual QA |
+| field-tech-flutter-design | Flutter field app look: M3 theme, shared widgets, screen states, offline UX |
 
 ## Install
 Project level (recommended), from your project root:

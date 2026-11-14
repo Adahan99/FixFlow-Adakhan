@@ -112,7 +112,7 @@ export function LoginForm({ next, expired, showDemo }: { next: string; expired: 
                       className="flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1.5 text-left text-sm hover:bg-surface-muted"
                       onClick={() => {
                         setValue("email", email);
-                        setValue("password", "Demo-Pass-123!");
+                        setValue("password", "demo1234");
                       }}
                     >
                       <span>{label}</span>
