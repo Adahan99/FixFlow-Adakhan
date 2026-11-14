@@ -94,7 +94,9 @@ The first build takes a few minutes. Database migrations run automatically when 
 docker compose exec backend python -m app.seed.seed_data
 ```
 
-You should see `Seed complete (demo-only data).`
+You should see `Seed complete (demo-only data).` and a line like `Demo history: 20 finished, 4 new, 2 overdue, 4 upcoming requests`. It takes about 30 seconds.
+
+The seed creates users, two technicians with skills and working hours, categories, a stock of materials (one item is low on stock) and a month of demo history: about 30 requests (finished and rated, new, overdue, and upcoming visits), notes, photos, material usage and approved estimates. Reports, the schedule and the technician app are filled right away. Dates are relative to today. Running the seed again is safe: it adds nothing twice.
 
 **4. Open it**
 
@@ -120,7 +122,8 @@ Password for **all** accounts: `demo1234` (demo-only data).
 | Administrator | `admin@apex.example.com` | Apex Facility Services |
 | Dispatcher | `dispatcher@apex.example.com` | Apex Facility Services |
 | Customer | `customer@apex.example.com` | Apex Facility Services |
-| **Technician (use in the mobile app)** | `tech@apex.example.com` | Apex Facility Services |
+| **Technician (use in the mobile app)** | `tech@apex.example.com` (Tom) | Apex Facility Services |
+| Technician (second) | `tech2@apex.example.com` (Sam) | Apex Facility Services |
 | Administrator | `admin@prime.example.com` | Prime Tech Maintenance |
 | Cross-org user | `cross@example.com` | Customer in Apex, Dispatcher in Prime Tech |
 
