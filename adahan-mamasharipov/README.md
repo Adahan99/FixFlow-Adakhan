@@ -18,11 +18,12 @@
 2. [Quick start in 5 minutes (backend + web)](#2-quick-start-in-5-minutes-backend--web)
 3. [Demo accounts](#3-demo-accounts)
 4. [Mobile app (Android)](#4-mobile-app-android)
-5. [Guided demo scenario](#5-guided-demo-scenario)
-6. [Tests and checks](#6-tests-and-checks)
-7. [Troubleshooting](#7-troubleshooting)
-8. [Project structure and docs](#8-project-structure-and-docs)
-9. [Кратко по-русски](#9-кратко-по-русски)
+5. [How to use the system](#5-how-to-use-the-system)
+6. [Guided demo scenario](#6-guided-demo-scenario)
+7. [Tests and checks](#7-tests-and-checks)
+8. [Troubleshooting](#8-troubleshooting)
+9. [Project structure and docs](#9-project-structure-and-docs)
+10. [Кратко по-русски](#10-кратко-по-русски)
 
 ---
 
@@ -193,7 +194,44 @@ Result: `mobile/build/app/outputs/flutter-apk/app-debug.apk`. Pass `--dart-defin
 
 ---
 
-## 5. Guided demo scenario
+## 5. How to use the system
+
+### 5.1 Web panel (http://localhost:3000)
+
+After login you land on the page of your role. If your account belongs to several organizations, pick one first (you can switch it later in the header).
+
+| Role | What you can do |
+| :--- | :--- |
+| **Customer** | **New request**: title (5+ characters), description (20+), category, property, optional asset, priority, preferred visit time, up to a few photos. Your list shows every request with its status and SLA; open one to see the timeline, notes, estimate (approve or reject it), and to leave a rating after it is closed. |
+| **Dispatcher** | **Requests**: filter and search, open a request, triage it (priority, note), see suitable technicians (skills, availability, conflicts) and assign a time slot. **Schedule**: calendar of visits per technician. **Overdue**: requests past their SLA. **Properties**, **Reports** (daily flow, distribution, utilization, costs). Create estimates and close finished work (a reason is required). |
+| **Administrator** | Everything a dispatcher does, plus **Catalog** (categories and skills), **Technicians** and **Staff**, **Inventory** (stock, restock, low-stock), **Maintenance** plans (recurring jobs), **Audit** log and **Settings**. |
+
+Typical flow: customer creates a request → dispatcher triages and assigns → technician works in the app → dispatcher closes → customer rates.
+
+### 5.2 Technician app (Android)
+
+| Screen | What it does |
+| :--- | :--- |
+| **Login** | Email and password. **Advanced** holds the server address (remembered between launches). If you belong to several organizations, an organization picker follows. |
+| **Jobs** | Your assigned visits in three tabs: **Today**, **Upcoming**, **Earlier**. Each card shows time window, title, address, status and priority. Pull down to refresh. Search and status filter are at the top. |
+| **Job detail** | Address, property, asset, category, priority, visit window, description, estimate, SLA, notes, photos and materials. The big button at the bottom is the next step the server allows: **Accept**, **Start**, **Complete** or **Resume**; the menu holds the rest (**Decline**, **Block** with a reason). **Start** is disabled while an estimate waits for the customer's approval, and the reason is shown. |
+| **Add note / Add photo** | Text note with an optional photo, or a photo from the camera or gallery. Works offline (see below). |
+| **Add material** | Choose an item from the inventory, set the quantity; current stock is shown and a lack of stock is reported inline. Needs a connection. |
+| **Complete** | Needs a summary of at least 20 characters, at least one photo and confirmed materials; the button stays disabled until then. |
+| **Inbox** | Notifications (new assignment, changes). Unread ones are highlighted; tap one to open the job. A badge shows the unread count. |
+| **Profile** | Your name, organization and role, server address, **Outbox** (queued items with count, **Sync now**, Retry and Delete for each item), **Availability** (read-only) and **Log out** (warns if the outbox is not empty). |
+
+**Offline behaviour**
+
+- Jobs you already loaded stay readable without a connection, also after restarting the app. A banner shows you are offline.
+- Notes and photos added offline appear at once with **Pending sync** and are sent when the network returns, at app start, on pull-to-refresh or via **Sync now**. Retrying never creates duplicates.
+- If the server rejects a queued item (job reassigned, closed, or access lost) it becomes a **Conflict**: the draft is kept, the reason is shown, and you can **Copy text** or **Discard** it.
+- Accept, Start, Block, Resume, Complete and materials need a connection and show *Requires connection* when offline.
+- If your session expires you are asked to sign in again; queued items are kept.
+
+---
+
+## 6. Guided demo scenario
 
 Good for a screen recording. Put the web panel and the phone side by side.
 
@@ -206,7 +244,7 @@ Good for a screen recording. Put the web panel and the phone side by side.
 
 ---
 
-## 6. Tests and checks
+## 7. Tests and checks
 
 | What | Command |
 | :--- | :--- |
@@ -219,7 +257,7 @@ Mobile tests use fake HTTP and an in-memory database; they cover list/detail ren
 
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Problem | Fix |
 | :--- | :--- |
@@ -234,7 +272,7 @@ Mobile tests use fake HTTP and an in-memory database; they cover list/detail ren
 
 ---
 
-## 8. Project structure and docs
+## 9. Project structure and docs
 
 ```
 .
@@ -255,7 +293,7 @@ Mobile tests use fake HTTP and an in-memory database; they cover list/detail ren
 
 ---
 
-## 9. Кратко по-русски
+## 10. Кратко по-русски
 
 **Бэкенд и веб** (нужен только Docker):
 
