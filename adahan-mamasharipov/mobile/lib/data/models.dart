@@ -290,11 +290,21 @@ class RequestDetail {
     required this.files,
     required this.history,
     required this.allowedActions,
+    this.enRouteAt,
+    this.enRouteEtaMinutes,
   });
   factory RequestDetail.fromJson(Map<String, dynamic> j) {
     List<T> list<T>(String key, T Function(Map<String, dynamic>) f) =>
         (j[key] as List<dynamic>? ?? const []).map((e) => f(e as Map<String, dynamic>)).toList();
+    // "On my way" lives on the current (not declined / canceled) assignment.
+    Map<String, dynamic>? current;
+    for (final a in (j['assignments'] as List<dynamic>? ?? const [])) {
+      final m = a as Map<String, dynamic>;
+      if (m['status'] != 'DECLINED' && m['status'] != 'CANCELED') current = m;
+    }
     return RequestDetail(
+      enRouteAt: _dtOrNull(current?['en_route_at']),
+      enRouteEtaMinutes: current?['eta_minutes'] as int?,
       summary: RequestSummary.fromJson(j),
       description: j['description'] as String,
       assetName: j['asset_name'] as String?,
@@ -320,6 +330,10 @@ class RequestDetail {
   final List<FileItem> files;
   final List<HistoryItem> history;
   final List<AllowedAction> allowedActions;
+
+  /// When the technician told the customer they are on the way, and the ETA they gave.
+  final DateTime? enRouteAt;
+  final int? enRouteEtaMinutes;
 
   int get completionPhotoCount => files.where((f) => f.kind == 'COMPLETION_PHOTO').length;
 

@@ -487,6 +487,29 @@ export interface paths {
         patch: operations["update_triage_api_v1_requests__request_id__triage_patch"];
         trace?: never;
     };
+    "/api/v1/requests/{request_id}/en-route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post En Route
+         * @description The assigned technician announces they are on the way (ETA in minutes).
+         *
+         *     Allowed while the visit is SCHEDULED or ACCEPTED. Repeating the call with another ETA updates
+         *     it and tells the customer again; repeating it with the same ETA changes nothing.
+         */
+        post: operations["post_en_route_api_v1_requests__request_id__en_route_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests/{request_id}/files": {
         parameters: {
             query?: never;
@@ -547,6 +570,57 @@ export interface paths {
          * @description Creates the profile of an active TECHNICIAN member of this organization (ORG-01).
          */
         post: operations["create_technician_api_v1_technicians_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/technicians/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Own Profile */
+        get: operations["get_own_profile_api_v1_technicians_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/technicians/me/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Own Availability */
+        get: operations["get_own_availability_api_v1_technicians_me_availability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/technicians/me/time-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Own Time Off */
+        get: operations["list_own_time_off_api_v1_technicians_me_time_off_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1479,6 +1553,10 @@ export interface components {
             status: components["schemas"]["AssignmentStatus"];
             /** Reason */
             reason: string | null;
+            /** En Route At */
+            en_route_at?: string | null;
+            /** Eta Minutes */
+            eta_minutes?: number | null;
         };
         /** AssignmentReschedule */
         AssignmentReschedule: {
@@ -1718,6 +1796,24 @@ export interface components {
             by: string;
             /** Buckets */
             buckets: components["schemas"]["DistributionBucket"][];
+        };
+        /** EnRouteIn */
+        EnRouteIn: {
+            /**
+             * Eta Minutes
+             * @description minutes until the technician arrives
+             */
+            eta_minutes: number;
+        };
+        /** EnRouteOut */
+        EnRouteOut: {
+            /**
+             * En Route At
+             * Format: date-time
+             */
+            en_route_at: string;
+            /** Eta Minutes */
+            eta_minutes: number;
         };
         /** EstimateBrief */
         EstimateBrief: {
@@ -2275,7 +2371,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "ASSIGNMENT" | "TECHNICIAN_DECLINED" | "ESTIMATE_SUBMITTED" | "ESTIMATE_DECISION" | "COMPLETION" | "REOPENED" | "SLA_OVERDUE";
+        NotificationType: "ASSIGNMENT" | "TECHNICIAN_DECLINED" | "ESTIMATE_SUBMITTED" | "ESTIMATE_DECISION" | "COMPLETION" | "REOPENED" | "SLA_OVERDUE" | "EN_ROUTE";
         /** OrganizationOut */
         OrganizationOut: {
             /**
@@ -4387,6 +4483,43 @@ export interface operations {
             };
         };
     };
+    post_en_route_api_v1_requests__request_id__en_route_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnRouteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnRouteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_request_files_api_v1_requests__request_id__files_get: {
         parameters: {
             query?: never;
@@ -4548,6 +4681,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TechnicianOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_own_profile_api_v1_technicians_me_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Organization-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechnicianOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_own_availability_api_v1_technicians_me_availability_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Organization-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilitySet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_own_time_off_api_v1_technicians_me_time_off_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: {
+                "X-Organization-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TimeOffOut_"];
                 };
             };
             /** @description Validation Error */

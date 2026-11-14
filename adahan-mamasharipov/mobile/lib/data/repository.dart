@@ -103,6 +103,11 @@ class Repository {
 
   // ---- online-only actions (MOB-08) -------------------------------------------------------
 
+  /// "On my way": tells the customer the technician is heading to the visit (needs a connection).
+  Future<void> announceEnRoute(String id, int etaMinutes) async {
+    await api.post('/requests/$id/en-route', body: {'eta_minutes': etaMinutes});
+  }
+
   Future<void> transition(
     String id,
     RequestStatus to, {

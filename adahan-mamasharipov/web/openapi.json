@@ -2546,6 +2546,81 @@
     }
    }
   },
+  "/api/v1/requests/{request_id}/en-route": {
+   "post": {
+    "tags": [
+     "Requests"
+    ],
+    "summary": "Post En Route",
+    "description": "The assigned technician announces they are on the way (ETA in minutes).\n\nAllowed while the visit is SCHEDULED or ACCEPTED. Repeating the call with another ETA updates\nit and tells the customer again; repeating it with the same ETA changes nothing.",
+    "operationId": "post_en_route_api_v1_requests__request_id__en_route_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "request_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Request Id"
+      }
+     },
+     {
+      "name": "X-Organization-Id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Organization-Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EnRouteIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EnRouteOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/requests/{request_id}/files": {
    "post": {
     "tags": [
@@ -2907,6 +2982,192 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/TechnicianOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/technicians/me": {
+   "get": {
+    "tags": [
+     "Technicians"
+    ],
+    "summary": "Get Own Profile",
+    "operationId": "get_own_profile_api_v1_technicians_me_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "X-Organization-Id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Organization-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TechnicianOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/technicians/me/availability": {
+   "get": {
+    "tags": [
+     "Technicians"
+    ],
+    "summary": "Get Own Availability",
+    "operationId": "get_own_availability_api_v1_technicians_me_availability_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "X-Organization-Id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Organization-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AvailabilitySet"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/technicians/me/time-off": {
+   "get": {
+    "tags": [
+     "Technicians"
+    ],
+    "summary": "List Own Time Off",
+    "operationId": "list_own_time_off_api_v1_technicians_me_time_off_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100000,
+       "minimum": 1,
+       "default": 1,
+       "title": "Page"
+      }
+     },
+     {
+      "name": "page_size",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "default": 20,
+       "title": "Page Size"
+      }
+     },
+     {
+      "name": "X-Organization-Id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Organization-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_TimeOffOut_"
         }
        }
       }
@@ -7392,6 +7653,29 @@
        }
       ],
       "title": "Reason"
+     },
+     "en_route_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "En Route At"
+     },
+     "eta_minutes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Eta Minutes"
      }
     },
     "type": "object",
@@ -8043,6 +8327,41 @@
      "buckets"
     ],
     "title": "DistributionReport"
+   },
+   "EnRouteIn": {
+    "properties": {
+     "eta_minutes": {
+      "type": "integer",
+      "maximum": 180.0,
+      "minimum": 5.0,
+      "title": "Eta Minutes",
+      "description": "minutes until the technician arrives"
+     }
+    },
+    "type": "object",
+    "required": [
+     "eta_minutes"
+    ],
+    "title": "EnRouteIn"
+   },
+   "EnRouteOut": {
+    "properties": {
+     "en_route_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "En Route At"
+     },
+     "eta_minutes": {
+      "type": "integer",
+      "title": "Eta Minutes"
+     }
+    },
+    "type": "object",
+    "required": [
+     "en_route_at",
+     "eta_minutes"
+    ],
+    "title": "EnRouteOut"
    },
    "EstimateBrief": {
     "properties": {
@@ -9408,7 +9727,8 @@
      "ESTIMATE_DECISION",
      "COMPLETION",
      "REOPENED",
-     "SLA_OVERDUE"
+     "SLA_OVERDUE",
+     "EN_ROUTE"
     ],
     "title": "NotificationType"
    },

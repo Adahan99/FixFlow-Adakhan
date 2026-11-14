@@ -397,6 +397,8 @@ async def _detail(db, ctx: OrgContext, request_id: uuid.UUID) -> RequestDetail:
                 timezone=a.timezone,
                 status=a.status,
                 reason=a.reason,
+                en_route_at=a.en_route_at,
+                eta_minutes=a.eta_minutes,
             )
             for a, name in assignment_rows
         ],

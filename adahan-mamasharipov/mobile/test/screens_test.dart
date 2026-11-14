@@ -342,6 +342,70 @@ void main() {
     expect(env.db.outbox(), isEmpty);
   });
 
+  testWidgets('on my way is confirmed by the server before the UI says so', (tester) async {
+    phone(tester, size: const Size(360, 1600));
+    final env = Env();
+    String? announcedAt;
+    int? eta;
+    List<Map<String, dynamic>> assignment() => [
+      {
+        'id': 'as1',
+        'technician_profile_id': 'tp1',
+        'technician_name': 'Tom',
+        'start_at': '2026-11-16T04:00:00Z',
+        'end_at': '2026-11-16T06:00:00Z',
+        'timezone': 'Asia/Bishkek',
+        'status': 'SCHEDULED',
+        'reason': null,
+        'en_route_at': announcedAt,
+        'eta_minutes': eta,
+      },
+    ];
+    env.server
+      ..on('GET', '/requests', (_) => (200, page([summaryJson()])))
+      ..on('GET', '/requests/$jobId', (_) => (200, detailJson(assignments: assignment())))
+      ..on('POST', '/requests/$jobId/en-route', (r) {
+        eta = (r.data as Map)['eta_minutes'] as int;
+        announcedAt = '2026-11-16T03:50:00Z';
+        return (200, {'en_route_at': announcedAt, 'eta_minutes': eta});
+      });
+    await tester.pumpWidget(host(env.container(), const JobDetailScreen(jobId: jobId)));
+    await settle(tester);
+
+    expect(find.byKey(const Key('en-route-status')), findsNothing);
+    await tester.tap(find.byKey(const Key('eta-30')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('en-route')));
+    await settle(tester);
+
+    expect(env.server.sent('POST', '/requests/$jobId/en-route').single.data, {'eta_minutes': 30});
+    expect(find.text('Customer notified: on my way, about 30 min'), findsOneWidget);
+    expect(find.textContaining('arriving in about 30 min'), findsOneWidget);
+    expect(find.text('Update ETA'), findsOneWidget);
+  });
+
+  testWidgets('on my way needs a connection and disappears once work started', (tester) async {
+    phone(tester, size: const Size(360, 1600));
+    final env = envWithJob(detailJson());
+    final container = env.container();
+    await tester.pumpWidget(host(container, const JobDetailScreen(jobId: jobId)));
+    await settle(tester);
+    expect(button(tester, 'en-route').onPressed, isNotNull);
+
+    env.server.offline = true;
+    container.read(onlineProvider.notifier).report(false);
+    await settle(tester);
+    expect(button(tester, 'en-route').onPressed, isNull);
+    expect(find.text('Requires connection'), findsWidgets);
+
+    final started = envWithJob(
+      detailJson(status: 'IN_PROGRESS', actions: [action('complete', 'COMPLETED')]),
+    );
+    await tester.pumpWidget(host(started.container(), const JobDetailScreen(jobId: jobId)));
+    await settle(tester);
+    expect(find.byKey(const Key('en-route')), findsNothing);
+  });
+
   group('complete sheet', () {
     Future<List<String>> pump(
       WidgetTester tester, {

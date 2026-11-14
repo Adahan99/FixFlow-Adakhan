@@ -43,6 +43,7 @@
 - Reports: daily flow, distribution by priority/category, technician utilization, costs.
 - **Technician app works offline:** jobs are cached, notes and photos are queued and synced later without duplicates (every queued action carries one stable `client_command_id`).
 - **Live updates:** a job assigned on the web appears in the app within about 30 seconds (SSE stream with polling fallback).
+- **"On my way" (our own feature):** before a visit the technician taps **On my way** in the app and picks an ETA (10/20/30/45 min). The customer sees a live banner with the ETA on the request page and gets a notification; the technician can update the ETA.
 - Multi-tenancy: every request is scoped to an organization (`X-Organization-Id`).
 
 ```
@@ -205,7 +206,7 @@ After login you land on the page of your role. If your account belongs to severa
 
 | Role | What you can do |
 | :--- | :--- |
-| **Customer** | **New request**: title (5+ characters), description (20+), category, property, optional asset, priority, preferred visit time, up to a few photos. Your list shows every request with its status and SLA; open one to see the timeline, notes, estimate (approve or reject it), and to leave a rating after it is closed. |
+| **Customer** | **New request**: title (5+ characters), description (20+), category, property, optional asset, priority, preferred visit time, up to a few photos. Your list shows every request with its status and SLA; when your technician announces **On my way**, a banner with the ETA appears on the request page; open one to see the timeline, notes, estimate (approve or reject it), and to leave a rating after it is closed. |
 | **Dispatcher** | **Requests**: filter and search, open a request, triage it (priority, note), see suitable technicians (skills, availability, conflicts) and assign a time slot. **Schedule**: calendar of visits per technician. **Overdue**: requests past their SLA. **Properties**, **Reports** (daily flow, distribution, utilization, costs). Create estimates and close finished work (a reason is required). |
 | **Administrator** | Everything a dispatcher does, plus **Catalog** (categories and skills), **Technicians** and **Staff**, **Inventory** (stock, restock, low-stock), **Maintenance** plans (recurring jobs), **Audit** log and **Settings**. |
 
@@ -218,6 +219,7 @@ Typical flow: customer creates a request → dispatcher triages and assigns → 
 | **Login** | Email and password. **Advanced** holds the server address (remembered between launches). If you belong to several organizations, an organization picker follows. |
 | **Jobs** | Your assigned visits in three tabs: **Today**, **Upcoming**, **Earlier**. Each card shows time window, title, address, status and priority. Pull down to refresh. Search and status filter are at the top. |
 | **Job detail** | Address, property, asset, category, priority, visit window, description, estimate, SLA, notes, photos and materials. The big button at the bottom is the next step the server allows: **Accept**, **Start**, **Complete** or **Resume**; the menu holds the rest (**Decline**, **Block** with a reason). **Start** is disabled while an estimate waits for the customer's approval, and the reason is shown. |
+| **On my way** | Card on scheduled/accepted visits: choose 10, 20, 30 or 45 minutes and send. The customer is notified at once (needs a connection); afterwards you can update the ETA. |
 | **Add note / Add photo** | Text note with an optional photo, or a photo from the camera or gallery. Works offline (see below). |
 | **Add material** | Choose an item from the inventory, set the quantity; current stock is shown and a lack of stock is reported inline. Needs a connection. |
 | **Complete** | Needs a summary of at least 20 characters, at least one photo and confirmed materials; the button stays disabled until then. |
@@ -240,7 +242,7 @@ Good for a screen recording. Put the web panel and the phone side by side.
 
 1. **Customer** (web, `customer@apex.example.com`): *New request* → fill the form, attach a photo → submit.
 2. **Dispatcher** (web, `dispatcher@apex.example.com`): open the request → *Triage* → choose technician **Tom Technician** and a time slot → assign. The calendar rejects overlapping visits.
-3. **Technician** (phone, `tech@apex.example.com`): the job appears within about 30 seconds with a *New job assigned* message and an Inbox badge. Open it → **Accept** → **Start**.
+3. **Technician** (phone, `tech@apex.example.com`): the job appears within about 30 seconds with a *New job assigned* message and an Inbox badge. Open it → **Accept**. Before driving to the site tap **On my way**, pick an ETA and confirm: the customer's page shows a banner *"Tom is on the way, arriving in about 20 min"* at once and an *EN_ROUTE* notification arrives. Then **Start**.
 4. **Offline test:** switch on airplane mode, add a note and a photo (they show *Pending sync*), close the app, reopen it, switch the network on. Exactly one note and one photo reach the server.
 5. Add a material, then **Complete** (summary ≥ 20 characters + photo).
 6. **Dispatcher:** close the request with a reason, then open **Reports** for the numbers.

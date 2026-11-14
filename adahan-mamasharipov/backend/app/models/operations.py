@@ -227,6 +227,9 @@ class Assignment(TenantModel):
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
     )
+    # "On my way": set by the assigned technician before the visit (see api/v1/en_route.py).
+    en_route_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    eta_minutes: Mapped[int | None] = mapped_column(SmallInteger)
 
 
 class Feedback(TenantModel):

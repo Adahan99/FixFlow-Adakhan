@@ -103,6 +103,17 @@ class AssignmentOut(BaseModel):
     timezone: str
     status: AssignmentStatus
     reason: str | None
+    en_route_at: datetime | None = None  # the technician said "on my way"
+    eta_minutes: int | None = None
+
+
+class EnRouteIn(BaseModel):
+    eta_minutes: int = Field(ge=5, le=180, description="minutes until the technician arrives")
+
+
+class EnRouteOut(BaseModel):
+    en_route_at: datetime
+    eta_minutes: int
 
 
 class NoteOut(ORMModel):

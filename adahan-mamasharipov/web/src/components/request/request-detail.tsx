@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Car } from "lucide-react";
 import Link from "next/link";
 import { PriorityBadge, SlaBadge, StatusBadge } from "@/components/app/badges";
 import { DateTime } from "@/components/app/format-components";
@@ -78,6 +78,19 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
           </>
         }
       />
+      {activeVisit?.en_route_at && ["SCHEDULED", "ACCEPTED"].includes(r.status) && (
+        <p
+          role="status"
+          data-testid="en-route-banner"
+          className="mb-4 flex items-center gap-2 rounded-[6px] bg-accent-soft px-3 py-2 text-sm"
+        >
+          <Car className="size-4 shrink-0" aria-hidden />
+          <span>
+            {activeVisit.technician_name ?? "The technician"} is on the way, arriving in about{" "}
+            <strong>{activeVisit.eta_minutes} min</strong> (told you at <DateTime value={activeVisit.en_route_at} />).
+          </span>
+        </p>
+      )}
       <div className="mb-6">
         <ActionBar request={r} />
       </div>

@@ -176,6 +176,7 @@ Map<String, dynamic> detailJson({
   List<Map<String, dynamic>> notes = const [],
   List<Map<String, dynamic>> estimates = const [],
   List<Map<String, dynamic>> materials = const [],
+  List<Map<String, dynamic>> assignments = const [],
 }) => {
   ...summaryJson(status: status),
   'organization_id': orgId,
@@ -186,7 +187,7 @@ Map<String, dynamic> detailJson({
   'desired_window_start': null,
   'desired_window_end': null,
   'duplicate_of_id': null,
-  'assignments': <Object>[],
+  'assignments': assignments,
   'estimates': estimates,
   'materials': materials,
   'notes': notes,

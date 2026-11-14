@@ -4,6 +4,7 @@ from app.api.v1 import (
     assignments,
     auth,
     catalog,
+    en_route,
     estimates,
     files,
     health,
@@ -25,6 +26,7 @@ api_v1_router.include_router(auth.router)
 api_v1_router.include_router(organizations.router)
 api_v1_router.include_router(catalog.router)
 api_v1_router.include_router(requests.router)
+api_v1_router.include_router(en_route.router)
 api_v1_router.include_router(files.router)
 api_v1_router.include_router(technicians.router)
 api_v1_router.include_router(assignments.router)
