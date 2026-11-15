@@ -25,5 +25,5 @@ VOLUME ["/data/uploads"]
 EXPOSE 8000
 
 # Applies migrations, then serves (TECH-06). Worker count is configurable (SEC-07).
-ENTRYPOINT ["./docker-entrypoint.sh"]
+ENTRYPOINT ["sh", "./docker-entrypoint.sh"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
