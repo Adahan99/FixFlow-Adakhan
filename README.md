@@ -6,7 +6,7 @@
 
 `FastAPI` · `PostgreSQL` · `Next.js` · `Flutter (Android)` · `Docker Compose`
 
-> 🎥 **Video demo:** [https://youtu.be/DEMO_VIDEO_LINK_PLACEHOLDER](https://youtu.be/DEMO_VIDEO_LINK_PLACEHOLDER)
+> 🎥 **Video demo:** [https://youtu.be/Y2mtser6t40](https://youtu.be/Y2mtser6t40)
 
 </div>
 
