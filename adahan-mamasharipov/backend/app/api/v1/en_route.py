@@ -22,8 +22,8 @@ EN_ROUTE_STATUSES = (RequestStatus.SCHEDULED, RequestStatus.ACCEPTED)
 async def post_en_route(
     request_id: uuid.UUID,
     data: EnRouteIn,
+    db: DB,
     ctx: OrgContext = Depends(require_roles(Role.TECHNICIAN)),
-    db: DB = None,
 ):
     """The assigned technician announces they are on the way (ETA in minutes).
 
@@ -70,6 +70,10 @@ async def post_en_route(
             f"Request '{request.title}': the technician is heading to you.",
             request.id,
         )
-    result = EnRouteOut(en_route_at=assignment.en_route_at, eta_minutes=assignment.eta_minutes)
+    en_route_at = assignment.en_route_at
+    eta_minutes = assignment.eta_minutes
+    if en_route_at is None or eta_minutes is None:  # unreachable: set just above
+        raise BusinessRuleError("ETA was not recorded", "NOT_EN_ROUTE_STATE")
+    result = EnRouteOut(en_route_at=en_route_at, eta_minutes=eta_minutes)
     await db.commit()
     return result
