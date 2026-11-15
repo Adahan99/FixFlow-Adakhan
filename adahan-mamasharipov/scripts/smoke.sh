@@ -11,10 +11,16 @@ if [ "$READY_STATUS" != "200" ]; then
 fi
 echo "Backend is ready (HTTP 200)."
 
+echo ">>> [Smoke] Seeding demo-only data (idempotent)..."
+if ! docker compose exec -T backend python -m app.seed.seed_data; then
+  echo "ERROR: seeding failed"
+  exit 1
+fi
+
 echo ">>> [Smoke] Signing in as the demo-only seed customer..."
 LOGIN_RESP=$(curl -s -X POST "${API_URL}/auth/login" \
   -H "Content-Type: application/json" \
-  -d "{\"email\":\"${SMOKE_EMAIL:-customer@apex.example.com}\",\"password\":\"${SMOKE_PASSWORD:-Demo-Pass-123!}\"}")
+  -d "{\"email\":\"${SMOKE_EMAIL:-customer@apex.example.com}\",\"password\":\"${SMOKE_PASSWORD:-demo1234}\"}")
 
 TOKEN=$(echo "$LOGIN_RESP" | grep -o '"access_token":"[^"]*' | cut -d'"' -f4 || echo "")
 # Organization of the first membership (the seed customer has exactly one).
